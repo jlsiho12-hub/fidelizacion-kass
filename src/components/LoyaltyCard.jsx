@@ -103,9 +103,12 @@ export default function LoyaltyCard({
       );
     }
 
-    // Casilla pendiente: Círculo borde dorado con ícono de bolsa de compras dorada (idéntico al diseño Kass Gold VIP)
+    // Casilla pendiente: Círculo borde dorado con fondo personalizable (inactivo)
     return (
-      <div className={`w-full h-full ${shapeClass} border-[1.5px] border-[#d4af37]/80 bg-black/50 flex items-center justify-center transition-all`}>
+      <div
+        className={`w-full h-full ${shapeClass} border-[1.5px] border-[#d4af37]/80 flex items-center justify-center transition-all`}
+        style={{ backgroundColor: settings?.unmarked_stamp_bg || 'rgba(0,0,0,0.5)' }}
+      >
         <ShoppingBag className={`w-4 h-4 text-[#d4af37]/85 stroke-[1.5] ${stampShape === 'diamond' ? '-rotate-45' : ''}`} />
       </div>
     );
@@ -118,6 +121,17 @@ export default function LoyaltyCard({
         background: `radial-gradient(circle at 30% 20%, rgba(212, 175, 55, 0.12), transparent 55%), linear-gradient(155deg, ${cardBgColor} 0%, #050506 100%)`
       }}
     >
+      {/* Imagen de fondo personalizada (si el dueño subió una) */}
+      {settings?.card_bg_image && (
+        <>
+          <img
+            src={settings.card_bg_image}
+            alt="Fondo personalizado"
+            className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+          />
+          <div className="absolute inset-0 bg-black/50 pointer-events-none" />
+        </>
+      )}
       {/* Cinta dorada metálica esquina superior izquierda (SVG fiel al diseño Kass) */}
       <svg className="absolute -top-1 -left-1 w-32 h-24 pointer-events-none opacity-95" viewBox="0 0 160 120" fill="none">
         <defs>
@@ -211,7 +225,7 @@ export default function LoyaltyCard({
       </div>
 
       {/* Píldora dorada de premio */}
-      <div className="relative z-10 mx-auto max-w-[300px] mb-4">
+      <div className="relative z-10 mx-auto max-w-[300px] mb-3">
         <div className="rounded-full border border-[#d4af37]/80 bg-black/50 px-3.5 py-2 flex items-center gap-2.5 shadow-inner">
           <div className="pr-2 border-r border-[#d4af37]/50 shrink-0">
             <Gift className="w-5 h-5 text-[#e5c158] stroke-[1.5]" />
@@ -220,24 +234,6 @@ export default function LoyaltyCard({
             {settings?.how_it_works || `Completa los ${target} sellos y recibe un premio especial`} <span className="text-[#e5c158]">♡</span>
           </p>
         </div>
-      </div>
-
-      {/* Recuadro dorado central para el QR de la clienta */}
-      <div className="relative z-10 flex items-center justify-center gap-3 mb-3">
-        <div className="h-[1px] flex-1 bg-gradient-to-r from-transparent to-[#d4af37]/60" />
-        <div className="w-24 h-24 rounded-2xl border-2 border-[#d4af37] bg-white p-1.5 flex items-center justify-center shadow-lg shadow-black/50 overflow-hidden">
-          {qrUrl ? (
-            <img src={qrUrl} alt="QR Cliente" className="w-full h-full object-contain" />
-          ) : (
-            <div className="w-full h-full rounded-xl bg-[#09090b] flex flex-col items-center justify-center text-[#d4af37]">
-              <span className="font-mono text-xs font-black tracking-widest">
-                {customer?.customer_code || 'KASS'}
-              </span>
-              <span className="text-[8px] uppercase tracking-wider opacity-70">QR VIP</span>
-            </div>
-          )}
-        </div>
-        <div className="h-[1px] flex-1 bg-gradient-to-l from-transparent to-[#d4af37]/60" />
       </div>
 
       {/* Firma cursiva dorada inferior */}

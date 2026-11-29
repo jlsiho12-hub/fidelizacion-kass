@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import LoyaltyCard from './LoyaltyCard';
 import WalletPassModal from './WalletPassModal';
+import SocialLinksBar from './SocialLinksBar';
 import { generateQrDataUrl } from '../utils/themeUtils';
 
 export default function CustomerCardView({ 
@@ -109,6 +110,7 @@ export default function CustomerCardView({
         <p className="text-xs text-slate-500 mt-1 leading-relaxed">
           {settings?.slogan || 'Moda de especialidad y tendencia. Ambiente acogedor y lo mejor en prendas y accesorios.'}
         </p>
+        <SocialLinksBar settings={settings} />
       </div>
 
       {/* 3. TARJETA: PROGRAMA DE FIDELIZACIÓN (Estilo Imagen 1: "Lleva un Café Gratis") */}

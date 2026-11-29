@@ -126,7 +126,9 @@ export function initDB() {
     { name: 'register_subtitle', type: 'TEXT DEFAULT "Solo ingresa tu nombre y teléfono. Tu tarjeta quedará guardada en tu celular."' },
     { name: 'register_btn_text', type: 'TEXT DEFAULT "¡Listo! Ver mi tarjeta"' },
     { name: 'pin_hash', type: 'TEXT DEFAULT ""' },
-    { name: 'auth_secret', type: 'TEXT DEFAULT ""' }
+    { name: 'auth_secret', type: 'TEXT DEFAULT ""' },
+    { name: 'facebook', type: 'TEXT DEFAULT ""' },
+    { name: 'tiktok', type: 'TEXT DEFAULT ""' }
   ];
 
   for (const col of columnsToAdd) {
@@ -191,6 +193,8 @@ export function updateBusinessSettings(data) {
       phone = COALESCE(?, phone),
       whatsapp = COALESCE(?, whatsapp),
       instagram = COALESCE(?, instagram),
+      facebook = COALESCE(?, facebook),
+      tiktok = COALESCE(?, tiktok),
       address = COALESCE(?, address),
       primary_color = COALESCE(?, primary_color),
       secondary_color = COALESCE(?, secondary_color),
@@ -234,7 +238,7 @@ export function updateBusinessSettings(data) {
 
   stmt.run(
     data.name, data.slogan, data.logo_url, data.phone, data.whatsapp,
-    data.instagram, data.address, data.primary_color, data.secondary_color,
+    data.instagram, data.facebook, data.tiktok, data.address, data.primary_color, data.secondary_color,
     data.card_theme, data.card_icon,
     data.sticker_type, data.sticker_emoji, data.sticker_image_url,
     data.sticker_color, data.card_bg_color, data.unmarked_stamp_style,

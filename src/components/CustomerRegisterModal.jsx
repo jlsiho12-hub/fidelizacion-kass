@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Sparkles, User, Phone, ArrowRight, Star, Gift, Check } from 'lucide-react';
 import LoyaltyCard from './LoyaltyCard';
+import SocialLinksBar from './SocialLinksBar';
 
 export default function CustomerRegisterModal({ 
   settings, 
@@ -120,6 +121,7 @@ export default function CustomerRegisterModal({
         <p className="text-xs text-slate-500 mt-1 leading-relaxed">
           {settings?.slogan || 'Moda de especialidad y tendencia. Ambiente acogedor y lo mejor en prendas y accesorios.'}
         </p>
+        <SocialLinksBar settings={settings} />
       </div>
 
       {/* 3. TARJETA PROGRAMA DE FIDELIZACIÓN (Imagen 1) */}
@@ -181,7 +183,7 @@ export default function CustomerRegisterModal({
             </button>
 
             <p className="text-[11px] text-slate-400 text-center font-medium pt-1">
-              Powered by Kass Moda
+              Realizado por JK Soluciones Digitales
             </p>
           </div>
         )}

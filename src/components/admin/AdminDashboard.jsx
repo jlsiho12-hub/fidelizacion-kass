@@ -39,6 +39,8 @@ export default function AdminDashboard({ settings, onSaveSettings, onLogout }) {
     phone: settings?.phone || '+57 300 000 0000',
     whatsapp: settings?.whatsapp || '+57 300 000 0000',
     instagram: settings?.instagram || '@kassmodayestilo',
+    facebook: settings?.facebook || '',
+    tiktok: settings?.tiktok || '',
     address: settings?.address || 'Centro Comercial / Calle Principal',
     primary_color: settings?.primary_color || '#121214',
     secondary_color: settings?.secondary_color || '#f59e0b',
@@ -46,9 +48,11 @@ export default function AdminDashboard({ settings, onSaveSettings, onLogout }) {
     sticker_type: settings?.sticker_type || 'check',
     sticker_emoji: settings?.sticker_emoji || '👗',
     sticker_image_url: settings?.sticker_image_url || '',
+    unmarked_stamp_bg: settings?.unmarked_stamp_bg || '#09090b',
     stamp_shape: settings?.stamp_shape || 'circle',
     unmarked_stamp_style: settings?.unmarked_stamp_style || 'dashed_star',
     card_bg_color: settings?.card_bg_color || '#121214',
+    card_bg_image: settings?.card_bg_image || '',
     card_border_glow: settings?.card_border_glow || 'gold',
     stamps_target: settings?.stamps_target || 10,
     referral_bonus: settings?.referral_bonus || 2,
@@ -146,8 +150,8 @@ export default function AdminDashboard({ settings, onSaveSettings, onLogout }) {
         className="w-[500px] h-[500px] rounded-full bg-purple-600/20 blur-[130px] fixed -bottom-32 right-0 pointer-events-none"
       />
 
-      {/* 1. SIDEBAR FLOTANTE GLASSY V2 */}
-      <aside className="w-64 m-3 rounded-3xl glass-panel text-white flex flex-col justify-between shrink-0 p-4 relative z-20">
+      {/* 1. SIDEBAR FLOTANTE GLASSY V2 (Oculto en móvil, reemplazado por barra inferior) */}
+      <aside className="hidden md:flex w-64 m-3 rounded-3xl glass-panel text-white flex-col justify-between shrink-0 p-4 relative z-20">
         <div className="space-y-5">
           {/* Logo y Nombre */}
           <div className="flex items-center gap-3 px-2.5 py-3 border-b border-white/10">
@@ -267,13 +271,6 @@ export default function AdminDashboard({ settings, onSaveSettings, onLogout }) {
               <Plus className="w-3 h-3" />
               <span>Caja</span>
             </motion.button>
-
-            <div className="flex items-center gap-2 pl-2 border-l border-white/15">
-              <div className="w-7 h-7 rounded-full bg-gradient-to-tr from-amber-400 to-pink-500 text-slate-950 font-black text-[10px] flex items-center justify-center">
-                {(formData.name || 'KM').substring(0, 2).toUpperCase()}
-              </div>
-              <span className="hidden md:block text-xs font-bold text-white/90">Dueño</span>
-            </div>
           </div>
         </header>
 
@@ -382,7 +379,7 @@ export default function AdminDashboard({ settings, onSaveSettings, onLogout }) {
                       </div>
 
                       <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 text-center">
-                        <label className="text-xs font-bold text-slate-700 block mb-1.5">Logo del Negocio</label>
+                        <label className="text-xs font-bold text-slate-700 block mb-1.5">Logo / Foto de Perfil</label>
                         {formData.logo_url && (
                           <img src={formData.logo_url} alt="Logo" className="w-12 h-12 object-cover rounded-2xl mx-auto mb-2 border border-slate-200" />
                         )}
@@ -391,6 +388,75 @@ export default function AdminDashboard({ settings, onSaveSettings, onLogout }) {
                           <span>Cambiar Logo</span>
                           <input type="file" accept="image/*" onChange={(e) => handleFileUpload(e, 'logo_url')} className="hidden" />
                         </label>
+                      </div>
+                    </div>
+
+                    {/* Perfil tipo X/Instagram: Nombre, Slogan y Redes Sociales */}
+                    <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                      <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+                        Perfil del Negocio &amp; Redes Sociales
+                      </h4>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="text-[11px] font-bold text-slate-700 block mb-1">Nombre de la Tienda</label>
+                          <input
+                            type="text"
+                            value={formData.name}
+                            onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
+                            className="w-full bg-white border border-slate-300 rounded-xl py-2 px-3 text-xs text-slate-900 focus:outline-none focus:border-purple-600"
+                            placeholder="Kass moda y estilo"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[11px] font-bold text-slate-700 block mb-1">Slogan / Biografía del Perfil</label>
+                          <input
+                            type="text"
+                            value={formData.slogan}
+                            onChange={(e) => setFormData(prev => ({ ...prev, slogan: e.target.value }))}
+                            className="w-full bg-white border border-slate-300 rounded-xl py-2 px-3 text-xs text-slate-900 focus:outline-none focus:border-purple-600"
+                            placeholder="Moda, elegancia y tendencia para ti"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[11px] font-bold text-slate-700 block mb-1">WhatsApp (Número o Link)</label>
+                          <input
+                            type="text"
+                            value={formData.whatsapp}
+                            onChange={(e) => setFormData(prev => ({ ...prev, whatsapp: e.target.value }))}
+                            className="w-full bg-white border border-slate-300 rounded-xl py-2 px-3 text-xs text-slate-900 focus:outline-none focus:border-purple-600"
+                            placeholder="+57 300 000 0000"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[11px] font-bold text-slate-700 block mb-1">Instagram (@usuario o Link)</label>
+                          <input
+                            type="text"
+                            value={formData.instagram}
+                            onChange={(e) => setFormData(prev => ({ ...prev, instagram: e.target.value }))}
+                            className="w-full bg-white border border-slate-300 rounded-xl py-2 px-3 text-xs text-slate-900 focus:outline-none focus:border-purple-600"
+                            placeholder="@kassmodayestilo"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[11px] font-bold text-slate-700 block mb-1">Facebook (Página o Link)</label>
+                          <input
+                            type="text"
+                            value={formData.facebook}
+                            onChange={(e) => setFormData(prev => ({ ...prev, facebook: e.target.value }))}
+                            className="w-full bg-white border border-slate-300 rounded-xl py-2 px-3 text-xs text-slate-900 focus:outline-none focus:border-purple-600"
+                            placeholder="https://facebook.com/kassmoda"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[11px] font-bold text-slate-700 block mb-1">TikTok (@usuario o Link)</label>
+                          <input
+                            type="text"
+                            value={formData.tiktok}
+                            onChange={(e) => setFormData(prev => ({ ...prev, tiktok: e.target.value }))}
+                            className="w-full bg-white border border-slate-300 rounded-xl py-2 px-3 text-xs text-slate-900 focus:outline-none focus:border-purple-600"
+                            placeholder="@kassmodayestilo"
+                          />
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -713,6 +779,44 @@ export default function AdminDashboard({ settings, onSaveSettings, onLogout }) {
                         </div>
                       </div>
 
+                      {/* Color de Fondo del Sticker SIN Marcar (Inactivo) */}
+                      <div>
+                        <div className="flex items-center justify-between mb-1.5">
+                          <label className="text-xs font-bold text-slate-700">Color de Fondo del Sticker Sin Marcar (Inactivo)</label>
+                          <span className="font-mono text-xs font-bold text-slate-500 uppercase">{formData.unmarked_stamp_bg}</span>
+                        </div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          {[
+                            { color: '#09090b', label: 'Negro Satinado' },
+                            { color: '#1f1b24', label: 'Ciruela Oscuro' },
+                            { color: '#1e293b', label: 'Azul Pizarra' },
+                            { color: '#292018', label: 'Bronce Oscuro' },
+                            { color: '#27272a', label: 'Gris Grafito' },
+                            { color: '#3b0764', label: 'Púrpura Oscuro' }
+                          ].map(c => (
+                            <button
+                              key={c.color}
+                              type="button"
+                              onClick={() => setFormData(prev => ({ ...prev, unmarked_stamp_bg: c.color }))}
+                              className={`w-8 h-8 rounded-full border-2 transition-transform shadow-xs ${
+                                formData.unmarked_stamp_bg === c.color ? 'scale-125 border-purple-600 ring-2 ring-purple-300' : 'border-slate-300 hover:scale-110'
+                              }`}
+                              style={{ backgroundColor: c.color }}
+                              title={c.label}
+                            />
+                          ))}
+                          <label className="cursor-pointer w-8 h-8 rounded-full border-2 border-dashed border-slate-400 hover:border-purple-600 flex items-center justify-center text-slate-400 text-xs font-bold" title="Color inactivo personalizado">
+                            +
+                            <input
+                              type="color"
+                              value={formData.unmarked_stamp_bg?.startsWith('#') ? formData.unmarked_stamp_bg : '#09090b'}
+                              onChange={(e) => setFormData(prev => ({ ...prev, unmarked_stamp_bg: e.target.value }))}
+                              className="sr-only"
+                            />
+                          </label>
+                        </div>
+                      </div>
+
                       {/* Forma de las Casillas */}
                       <div className="grid grid-cols-2 gap-4 pt-1">
                         <div>
@@ -798,12 +902,47 @@ export default function AdminDashboard({ settings, onSaveSettings, onLogout }) {
                           onChange={(e) => setFormData(prev => ({ ...prev, card_border_glow: e.target.value }))}
                           className="w-full bg-white border border-slate-300 rounded-xl py-2 px-3 text-xs text-slate-900 focus:outline-none focus:border-purple-600"
                         >
-                          <option value="gold">Oro Real & Brillo Ámbar ✨</option>
-                          <option value="pink">Rosa Neón & Fucsia Glamour 🌸</option>
-                          <option value="purple">Violeta & Púrpura Luxury 💜</option>
+                          <option value="gold">Oro Real &amp; Brillo Ámbar ✨</option>
+                          <option value="pink">Rosa Neón &amp; Fucsia Glamour 🌸</option>
+                          <option value="purple">Violeta &amp; Púrpura Luxury 💜</option>
                           <option value="emerald">Verde Esmeralda Joya 💎</option>
                           <option value="none">Sobrio / Borde Tenue sin Brillo</option>
                         </select>
+                      </div>
+
+                      {/* Imagen de Fondo Personalizada de la Tarjeta + Prompt Gemini */}
+                      <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <label className="text-xs font-bold text-slate-800 block">Imagen de Fondo de la Tarjeta (Opcional)</label>
+                            <span className="text-[11px] text-slate-500">Sube tu propio diseño generado en Gemini o Canva.</span>
+                          </div>
+                          {formData.card_bg_image && (
+                            <button
+                              type="button"
+                              onClick={() => setFormData(prev => ({ ...prev, card_bg_image: '' }))}
+                              className="text-[11px] font-bold text-rose-600 hover:underline"
+                            >
+                              Quitar fondo
+                            </button>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-3">
+                          {formData.card_bg_image && (
+                            <img src={formData.card_bg_image} alt="Fondo" className="w-12 h-16 object-cover rounded-xl border border-slate-300" />
+                          )}
+                          <label className="cursor-pointer inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white border border-slate-300 hover:border-purple-600 text-slate-700 text-xs font-bold transition-colors">
+                            <Upload className="w-3.5 h-3.5" />
+                            <span>Subir Imagen de Fondo</span>
+                            <input type="file" accept="image/*" onChange={(e) => handleFileUpload(e, 'card_bg_image')} className="hidden" />
+                          </label>
+                        </div>
+                        <div className="p-3 rounded-xl bg-purple-50/70 border border-purple-200 text-[11px] text-purple-950 space-y-1">
+                          <span className="font-bold block">💡 Prompt ideal para generar tu fondo en Gemini sin tapar los sellos:</span>
+                          <p className="italic text-purple-800 select-all">
+                            "Diseña un fondo vertical (3:4) para tarjeta digital de fidelidad estilo lujo minimalista, en negro satinado con cintas o detalles dorados solo en las esquinas y bordes exteriores, dejando todo el centro oscuro, liso y sin texto ni códigos QR para mantener alta legibilidad."
+                          </p>
+                        </div>
                       </div>
 
                       <div>
@@ -1456,6 +1595,45 @@ export default function AdminDashboard({ settings, onSaveSettings, onLogout }) {
           </div>
         </div>
       )}
+
+      {/* BOTÓN FLOTANTE FIJO "+ Marcar sello" (Siempre visible en cualquier scroll o pantalla) */}
+      {activeMenu !== 'scanner' && (
+        <motion.button
+          whileHover={{ scale: 1.06, y: -2 }}
+          whileTap={{ scale: 0.94 }}
+          onClick={() => setActiveMenu('scanner')}
+          className="fixed bottom-20 md:bottom-6 right-5 z-40 px-5 py-3.5 rounded-full bg-gradient-to-r from-cyan-500 via-purple-600 to-pink-500 text-white font-extrabold text-xs shadow-2xl shadow-purple-950/60 border border-white/25 flex items-center gap-2 cursor-pointer"
+        >
+          <Plus className="w-4 h-4" />
+          <span>Marcar sello</span>
+        </motion.button>
+      )}
+
+      {/* BARRA INFERIOR FLOTANTE PARA MÓVILES (Adaptabilidad móvil total) */}
+      <nav className="md:hidden fixed bottom-2 left-2 right-2 z-30 glass-panel rounded-full px-2 py-1.5 flex items-center justify-around">
+        {[
+          { id: 'home', label: 'Métricas', icon: BarChart3 },
+          { id: 'customers', label: 'Clientes', icon: Users },
+          { id: 'mypage', label: 'Mi página', icon: FileText },
+          { id: 'poster', label: 'QR', icon: QrCode },
+          { id: 'scanner', label: 'Caja', icon: Plus }
+        ].map(item => {
+          const Icon = item.icon;
+          const isActive = activeMenu === item.id;
+          return (
+            <button
+              key={item.id}
+              onClick={() => setActiveMenu(item.id)}
+              className={`flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-full text-[10px] font-bold transition-all ${
+                isActive ? 'bg-white text-slate-950 shadow-sm' : 'text-white/70'
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+      </nav>
     </div>
   );
 }

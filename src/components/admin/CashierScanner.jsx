@@ -154,6 +154,7 @@ export default function CashierScanner({ settings }) {
       const res = await fetch(`/api/customers/${customer.id}/stamp`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({
           stamps_to_add: 1,
           note: 'Compra en tienda Kass moda y estilo'
@@ -200,6 +201,7 @@ export default function CashierScanner({ settings }) {
       const res = await fetch(`/api/customers/${cust.id}/redeem`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({
           reward_title: finalReward,
           details: rewardDetails.trim()

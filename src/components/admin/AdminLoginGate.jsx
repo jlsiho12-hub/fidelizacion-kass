@@ -50,9 +50,17 @@ export default function AdminLoginGate({ settings, onLoginSuccess }) {
         <div className="absolute -right-16 -top-16 w-44 h-44 rounded-full bg-purple-600/20 blur-3xl pointer-events-none" />
 
         <div className="text-center space-y-2 relative z-10">
-          <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-purple-500/30 to-amber-500/20 border border-white/20 flex items-center justify-center mx-auto shadow-lg">
-            <ShieldCheck className="w-8 h-8 text-amber-300" />
-          </div>
+          {settings?.logo_url ? (
+            <img
+              src={settings.logo_url}
+              alt={settings?.name || 'Logo'}
+              className="w-16 h-16 rounded-2xl object-cover mx-auto shadow-lg border border-white/25 bg-black"
+            />
+          ) : (
+            <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-purple-500/30 to-amber-500/20 border border-white/20 flex items-center justify-center mx-auto shadow-lg">
+              <ShieldCheck className="w-8 h-8 text-amber-300" />
+            </div>
+          )}
           <span className="text-[10px] font-extrabold uppercase tracking-widest text-amber-300 inline-flex items-center gap-1">
             <Sparkles className="w-3 h-3" />
             <span>Acceso Privado</span>
