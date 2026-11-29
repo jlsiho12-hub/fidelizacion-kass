@@ -283,18 +283,19 @@ app.get('/api/customers', requireAdminAuth, (req, res) => {
 // 5. Obtener cliente por ID o por Código Único (para la vista de tarjeta o escaneo)
 app.get('/api/customers/:codeOrId', (req, res) => {
   try {
-    const param = req.params.codeOrId;
+    const param = req.params.codeOrId.trim();
+    const cleanParam = param.replace(/[\s\-()]/g, '');
     let customer;
 
-    if (!isNaN(param)) {
-      customer = db.prepare('SELECT * FROM customers WHERE id = ?').get(Number(param));
+    if (!isNaN(cleanParam) && cleanParam.length <= 6) {
+      customer = db.prepare('SELECT * FROM customers WHERE id = ?').get(Number(cleanParam));
     }
     if (!customer) {
-      customer = db.prepare('SELECT * FROM customers WHERE customer_code = ?').get(param.toUpperCase());
+      customer = db.prepare('SELECT * FROM customers WHERE customer_code = ?').get(cleanParam.toUpperCase());
     }
     if (!customer) {
-      // Intentar por teléfono
-      customer = db.prepare('SELECT * FROM customers WHERE phone = ?').get(param);
+      // Intentar por teléfono limpio o exacto
+      customer = db.prepare('SELECT * FROM customers WHERE phone = ? OR REPLACE(REPLACE(phone, " ", ""), "-", "") = ?').get(param, cleanParam);
     }
 
     if (!customer) {

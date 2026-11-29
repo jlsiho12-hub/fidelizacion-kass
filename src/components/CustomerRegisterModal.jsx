@@ -7,9 +7,10 @@ export default function CustomerRegisterModal({
   initialReferralCode = '', 
   onCustomerReady 
 }) {
-  const [showForm, setShowForm] = useState(false);
+  const [mode, setMode] = useState('welcome'); // 'welcome' | 'register' | 'recover'
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
+  const [lookupInput, setLookupInput] = useState('');
   const [referralCode, setReferralCode] = useState(initialReferralCode || '');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -54,6 +55,31 @@ export default function CustomerRegisterModal({
         throw new Error(data.error || 'Error al crear la tarjeta');
       }
 
+      onCustomerReady(data);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleRecover = async (e) => {
+    e.preventDefault();
+    const cleaned = lookupInput.trim().replace(/[\s\-()]/g, '');
+    if (!cleaned) {
+      setError('Ingresa tu número de teléfono o tu código de 4 dígitos.');
+      return;
+    }
+
+    setLoading(true);
+    setError('');
+
+    try {
+      const res = await fetch(`/api/customers/${encodeURIComponent(cleaned)}`);
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error('No encontramos una tarjeta con ese teléfono o código. Verifica los dígitos o regístrate como nueva clienta.');
+      }
       onCustomerReady(data);
     } catch (err) {
       setError(err.message);
@@ -125,30 +151,102 @@ export default function CustomerRegisterModal({
         />
       </div>
 
-      {/* 5. BOTÓN ENTRAR O FORMULARIO DE REGISTRO EN 2 PASOS */}
+      {/* 5. BOTONES DE ENTRADA O FORMULARIO (REGISTRO / RECUPERACIÓN) */}
       <div className="px-5">
-        {!showForm ? (
-          <div className="space-y-4">
-            {initialReferralCode && !showForm && (
+        {mode === 'welcome' && (
+          <div className="space-y-3">
+            {initialReferralCode && (
               <div className="mb-3 p-3 rounded-2xl bg-gradient-to-r from-pink-500/10 via-purple-500/10 to-amber-500/10 border border-pink-300 text-pink-900 text-xs font-bold flex items-center gap-2 animate-pulse">
                 <Gift className="w-4 h-4 text-pink-600 shrink-0" />
                 <span>¡Invitación especial! Código {initialReferralCode} detectado (+2 sellos de regalo).</span>
               </div>
             )}
 
-            {/* Botón negro grande "Entrar" (Idéntico a la Imagen 1) */}
+            {/* Botón principal para clientas nuevas */}
             <button
-              onClick={() => setShowForm(true)}
+              onClick={() => { setError(''); setMode('register'); }}
               className="w-full py-4 rounded-2xl bg-[#121214] hover:bg-black text-white font-bold text-sm shadow-xl flex items-center justify-center gap-2 transition-all active:scale-95"
             >
               <span>{settings?.welcome_btn_text || 'Entrar / Obtener mi tarjeta'}</span>
               <ArrowRight className="w-4 h-4" />
             </button>
-            <p className="text-[11px] text-slate-400 text-center font-medium">
+
+            {/* Botón rápido para clientas que ya tienen tarjeta */}
+            <button
+              onClick={() => { setError(''); setMode('recover'); }}
+              className="w-full py-3 rounded-2xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 font-bold text-xs shadow-sm flex items-center justify-center gap-2 transition-all active:scale-95"
+            >
+              <Phone className="w-3.5 h-3.5 text-purple-600" />
+              <span>¿Ya tienes tarjeta? Ingresa con tu teléfono</span>
+            </button>
+
+            <p className="text-[11px] text-slate-400 text-center font-medium pt-1">
               Powered by Kass Moda
             </p>
           </div>
-        ) : (
+        )}
+
+        {mode === 'recover' && (
+          <form onSubmit={handleRecover} className="bg-white p-6 rounded-3xl border border-slate-200 shadow-xl space-y-4 animate-in fade-in">
+            <div>
+              <h3 className="font-bold text-base text-slate-900">
+                ¡Bienvenida de vuelta! ✨
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Ingresa tu número de WhatsApp o tu código de 4 dígitos para abrir tu tarjeta al instante.
+              </p>
+            </div>
+
+            {error && (
+              <div className="p-2.5 rounded-xl bg-red-50 text-red-600 text-xs">
+                {error}
+              </div>
+            )}
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Teléfono o Código de 4 dígitos *</label>
+              <div className="relative">
+                <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+                <input
+                  type="text"
+                  required
+                  autoFocus
+                  value={lookupInput}
+                  onChange={(e) => setLookupInput(e.target.value)}
+                  placeholder="Ej. 300 123 4567 o 1937"
+                  className="w-full bg-slate-50 border border-slate-300 rounded-xl py-2.5 pl-10 pr-4 text-xs text-slate-900 focus:outline-none focus:border-purple-600"
+                />
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full py-3.5 rounded-2xl bg-[#121214] hover:bg-black text-white font-bold text-xs shadow-lg flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-50"
+            >
+              {loading ? 'Buscando tu tarjeta...' : 'Abrir mi tarjeta'}
+            </button>
+
+            <div className="flex items-center justify-between pt-1 text-xs">
+              <button
+                type="button"
+                onClick={() => { setError(''); setMode('register'); }}
+                className="text-purple-600 font-bold hover:underline"
+              >
+                Soy nueva, quiero registrarme
+              </button>
+              <button
+                type="button"
+                onClick={() => { setError(''); setMode('welcome'); }}
+                className="text-slate-400 hover:text-slate-600"
+              >
+                Volver
+              </button>
+            </div>
+          </form>
+        )}
+
+        {mode === 'register' && (
           <form onSubmit={handleRegister} className="bg-white p-6 rounded-3xl border border-slate-200 shadow-xl space-y-4 animate-in fade-in">
             <div>
               <h3 className="font-bold text-base text-slate-900">
@@ -239,13 +337,22 @@ export default function CustomerRegisterModal({
               {loading ? 'Creando tarjeta...' : (settings?.register_btn_text || '¡Listo! Ver mi tarjeta')}
             </button>
 
-            <button
-              type="button"
-              onClick={() => setShowForm(false)}
-              className="w-full text-center text-xs text-slate-400 hover:text-slate-600 pt-1"
-            >
-              Cancelar
-            </button>
+            <div className="flex items-center justify-between pt-1 text-xs">
+              <button
+                type="button"
+                onClick={() => { setError(''); setMode('recover'); }}
+                className="text-purple-600 font-bold hover:underline"
+              >
+                Ya tengo tarjeta
+              </button>
+              <button
+                type="button"
+                onClick={() => { setError(''); setMode('welcome'); }}
+                className="text-slate-400 hover:text-slate-600"
+              >
+                Cancelar
+              </button>
+            </div>
           </form>
         )}
       </div>
