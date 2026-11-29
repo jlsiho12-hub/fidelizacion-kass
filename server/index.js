@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { db, initDB, getBusinessSettings, updateBusinessSettings } from './db.js';
 import { calculateCustomerSegment, calculateHeatmapAndPeak, SEGMENT_CONFIG } from './analytics.js';
 import { seedDemoDataIfNeeded } from './seedData.js';
+import { isGoogleWalletConfigured, createGoogleWalletSaveUrl } from './googleWallet.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -339,6 +340,49 @@ app.get('/api/customers/:codeOrId', (req, res) => {
       segment,
       history,
       redemptions
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 5b. Generar enlace oficial de Google Wallet para la tarjeta del cliente
+app.get('/api/customers/:codeOrId/google-wallet', (req, res) => {
+  try {
+    const param = req.params.codeOrId.trim();
+    const cleanParam = param.replace(/[\s\-()]/g, '');
+    let customer;
+
+    if (!isNaN(cleanParam) && cleanParam.length <= 6) {
+      customer = db.prepare('SELECT * FROM customers WHERE id = ?').get(Number(cleanParam));
+    }
+    if (!customer) {
+      customer = db.prepare('SELECT * FROM customers WHERE customer_code = ?').get(cleanParam.toUpperCase());
+    }
+    if (!customer) {
+      customer = db.prepare('SELECT * FROM customers WHERE phone = ? OR REPLACE(REPLACE(phone, " ", ""), "-", "") = ?').get(param, cleanParam);
+    }
+
+    if (!customer) {
+      return res.status(404).json({ error: 'Cliente no encontrado' });
+    }
+
+    if (!isGoogleWalletConfigured()) {
+      return res.json({
+        configured: false,
+        customerCode: customer.customer_code,
+        message: 'Faltan las credenciales de Google Wallet (GOOGLE_WALLET_ISSUER_ID, GOOGLE_WALLET_CLIENT_EMAIL, GOOGLE_WALLET_PRIVATE_KEY) en el servidor.'
+      });
+    }
+
+    const settings = getBusinessSettings();
+    const origin = req.headers.origin || `${req.protocol}://${req.get('host')}`;
+    const saveUrl = createGoogleWalletSaveUrl({ customer, settings, origin });
+
+    res.json({
+      configured: true,
+      customerCode: customer.customer_code,
+      saveUrl
     });
   } catch (err) {
     res.status(500).json({ error: err.message });

@@ -1,11 +1,34 @@
 import React, { useState, useRef } from 'react';
-import { Smartphone, Download, QrCode, Check, Share, ArrowRight, ExternalLink } from 'lucide-react';
+import { Smartphone, Download, QrCode, Check, Share, ArrowRight, ExternalLink, Wallet, AlertCircle } from 'lucide-react';
 import { generateQrDataUrl } from '../utils/themeUtils';
 
 export default function WalletPassModal({ customer, settings, onClose }) {
   const [downloading, setDownloading] = useState(false);
   const [downloadSuccess, setDownloadSuccess] = useState(false);
+  const [walletLoading, setWalletLoading] = useState(false);
+  const [walletNotice, setWalletNotice] = useState('');
   const cardCanvasRef = useRef(null);
+
+  const handleOpenGoogleWallet = async () => {
+    if (!customer?.customer_code) return;
+    setWalletLoading(true);
+    setWalletNotice('');
+    try {
+      const res = await fetch(`/api/customers/${encodeURIComponent(customer.customer_code)}/google-wallet`);
+      const data = await res.json();
+      if (data.configured && data.saveUrl) {
+        window.open(data.saveUrl, '_blank');
+      } else {
+        setWalletNotice(
+          'Google Wallet está integrado y listo, pero el administrador debe activar las credenciales de Google Wallet API en Vercel. Mientras tanto, usa la Opción 2 o 3.'
+        );
+      }
+    } catch {
+      setWalletNotice('No se pudo conectar con el servicio de Google Wallet. Intenta más tarde.');
+    } finally {
+      setWalletLoading(false);
+    }
+  };
 
   // Descargar tarjeta digital como pase de imagen para la galería o billetera de fotos
   const downloadDigitalPassImage = async () => {
@@ -145,15 +168,45 @@ export default function WalletPassModal({ customer, settings, onClose }) {
 
         {/* Options */}
         <div className="space-y-3">
-          {/* Option 1: Add to Home Screen (Universal PWA Wallet) */}
+          {/* Option 1: Google Wallet Oficial */}
+          <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-white flex items-center gap-2">
+                <Wallet className="w-4 h-4 text-emerald-400" />
+                <span>Opción 1: Google Wallet (Android)</span>
+              </span>
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300">
+                Oficial
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-300 leading-relaxed">
+              Guarda tu código <strong>{customer?.customer_code}</strong> y tu QR directamente en la billetera de Google Wallet de tu celular.
+            </p>
+            <button
+              onClick={handleOpenGoogleWallet}
+              disabled={walletLoading}
+              className="w-full py-2.5 px-4 rounded-xl bg-black hover:bg-neutral-900 border border-white/25 text-white font-bold text-xs shadow-md flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-50"
+            >
+              <Wallet className="w-4 h-4 text-emerald-400" />
+              <span>{walletLoading ? 'Generando pase de Google Wallet...' : 'Agregar a Google Wallet'}</span>
+            </button>
+            {walletNotice && (
+              <div className="p-2.5 rounded-xl bg-amber-500/15 border border-amber-400/30 text-amber-200 text-[11px] flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 text-amber-300 mt-0.5" />
+                <span>{walletNotice}</span>
+              </div>
+            )}
+          </div>
+
+          {/* Option 2: Add to Home Screen (Universal PWA Wallet) */}
           <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-white flex items-center gap-2">
                 <span className="w-2 h-2 rounded-full bg-pink-500"></span>
-                Opción 1: Guardar en tu Pantalla de Inicio
+                Opción 2: Guardar en tu Pantalla de Inicio
               </span>
               <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-pink-500/20 text-pink-300">
-                Recomendada
+                iPhone & Android
               </span>
             </div>
             <p className="text-[11px] text-slate-300 leading-relaxed">
@@ -161,11 +214,11 @@ export default function WalletPassModal({ customer, settings, onClose }) {
             </p>
           </div>
 
-          {/* Option 2: Apple Wallet & Google Wallet pass card */}
+          {/* Option 3: Apple Wallet & Google Wallet pass card */}
           <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-3">
             <span className="text-xs font-bold text-white flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-amber-400"></span>
-              Opción 2: Descargar Pase Digital VIP (Offline)
+              Opción 3: Descargar Pase Digital VIP (Offline)
             </span>
             <p className="text-[11px] text-slate-300 leading-relaxed">
               Genera una tarjeta oficial en alta resolución con tu código QR para guardarla en tu galería de fotos o álbum de boletos de tu celular. Podrás mostrarla en caja incluso si no tienes datos o internet.
