@@ -131,11 +131,12 @@ export default function CustomerCardView({
         </div>
       </div>
 
-      {/* 4. TARJETA DIGITAL DE SELLOS NEGRA (Estilo Imagen 1 y 3) */}
+      {/* 4. TARJETA DIGITAL DE SELLOS KASS GOLD VIP */}
       <div className="px-5 mb-5">
         <LoyaltyCard 
           settings={settings} 
-          customer={customer} 
+          customer={customer}
+          qrUrl={customerQrUrl}
         />
       </div>
 
