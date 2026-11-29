@@ -23,6 +23,7 @@ export default function AdminDashboard({ settings, onSaveSettings, onLogout }) {
   const [saving, setSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [showPinModal, setShowPinModal] = useState(false);
+  const [showAdminConfigModal, setShowAdminConfigModal] = useState(false);
   const [pinForm, setPinForm] = useState({ currentPin: '', newPin: '', msg: '', err: '' });
 
   const navigateToCustomers = (filterKey = 'all') => {
@@ -67,7 +68,9 @@ export default function AdminDashboard({ settings, onSaveSettings, onLogout }) {
     register_title: settings?.register_title || 'Registra tu Tarjeta en 10 segundos',
     register_subtitle: settings?.register_subtitle || 'Solo ingresa tu nombre y teléfono. Tu tarjeta quedará guardada en tu celular.',
     register_btn_text: settings?.register_btn_text || '¡Listo! Ver mi tarjeta',
-    terms: settings?.terms || ''
+    terms: settings?.terms || '',
+    admin_title: settings?.admin_title || 'Admin V2 Pro',
+    admin_logo_url: settings?.admin_logo_url || ''
   });
 
   // Cargar estadísticas
@@ -153,19 +156,37 @@ export default function AdminDashboard({ settings, onSaveSettings, onLogout }) {
       {/* 1. SIDEBAR FLOTANTE GLASSY V2 (Oculto en móvil, reemplazado por barra inferior) */}
       <aside className="hidden md:flex w-64 m-3 rounded-3xl glass-panel text-white flex-col justify-between shrink-0 p-4 relative z-20">
         <div className="space-y-5">
-          {/* Logo y Nombre */}
-          <div className="flex items-center gap-3 px-2.5 py-3 border-b border-white/10">
-            {formData.logo_url ? (
-              <img src={formData.logo_url} alt="Logo" className="w-10 h-10 rounded-2xl object-cover bg-black border border-white/25 shadow-lg" />
-            ) : (
-              <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-amber-400/25 to-purple-500/25 border border-white/25 flex items-center justify-center font-bold text-amber-300 shadow-inner">
-                {(formData.name || 'KM').substring(0, 2).toUpperCase()}
+          {/* Logo y Nombre del Panel + Tuerquita de Configuración */}
+          <div className="flex items-center justify-between gap-2 px-2 py-3 border-b border-white/10">
+            <div className="flex items-center gap-3 min-w-0">
+              {(formData.admin_logo_url || formData.logo_url) ? (
+                <img
+                  src={formData.admin_logo_url || formData.logo_url}
+                  alt="Logo"
+                  className="w-10 h-10 rounded-2xl object-cover bg-black border border-white/25 shadow-lg shrink-0"
+                />
+              ) : (
+                <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-amber-400/25 to-purple-500/25 border border-white/25 flex items-center justify-center font-bold text-amber-300 shadow-inner shrink-0">
+                  {(formData.name || 'KM').substring(0, 2).toUpperCase()}
+                </div>
+              )}
+              <div className="truncate">
+                <h2 className="font-bold text-sm text-white truncate">{formData.name}</h2>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-cyan-300 block truncate">
+                  {formData.admin_title || 'Admin V2 Pro'}
+                </span>
               </div>
-            )}
-            <div className="truncate">
-              <h2 className="font-bold text-sm text-white truncate">{formData.name}</h2>
-              <span className="text-[10px] font-bold uppercase tracking-wider text-cyan-300 block">Admin V2 Pro</span>
             </div>
+            <motion.button
+              whileHover={{ rotate: 45, scale: 1.1 }}
+              whileTap={{ scale: 0.9 }}
+              type="button"
+              onClick={() => setShowAdminConfigModal(true)}
+              title="Configurar logo y título del panel"
+              className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white/75 hover:text-white border border-white/15 shrink-0 transition-colors"
+            >
+              <SettingsIcon className="w-4 h-4" />
+            </motion.button>
           </div>
 
           {/* Menú Agrupado con layoutId animado */}
@@ -1549,6 +1570,103 @@ export default function AdminDashboard({ settings, onSaveSettings, onLogout }) {
           </AnimatePresence>
         </main>
       </div>
+
+      {/* MODAL CONFIGURAR IDENTIDAD DEL PANEL ADMIN */}
+      {showAdminConfigModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+          <div className="glass-panel rounded-3xl p-6 max-w-sm w-full text-white space-y-4 relative">
+            <button
+              onClick={() => setShowAdminConfigModal(false)}
+              className="absolute top-4 right-4 text-white/50 hover:text-white text-sm"
+            >
+              ✕
+            </button>
+            <div className="flex items-center gap-2">
+              <SettingsIcon className="w-5 h-5 text-cyan-300" />
+              <h3 className="font-bold text-base">Configuración del Panel</h3>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                await handlePublish(e);
+                setShowAdminConfigModal(false);
+              }}
+              className="space-y-3"
+            >
+              <div className="flex items-center gap-3 p-3 rounded-2xl bg-white/5 border border-white/15">
+                {(formData.admin_logo_url || formData.logo_url) ? (
+                  <img
+                    src={formData.admin_logo_url || formData.logo_url}
+                    alt="Logo Panel"
+                    className="w-12 h-12 rounded-2xl object-cover border border-white/25 bg-black shrink-0"
+                  />
+                ) : (
+                  <div className="w-12 h-12 rounded-2xl bg-white/10 border border-white/20 flex items-center justify-center font-bold text-amber-300 shrink-0">
+                    {(formData.name || 'KM').substring(0, 2).toUpperCase()}
+                  </div>
+                )}
+                <div className="space-y-1.5">
+                  <label className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold transition-colors">
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>Cambiar Logo del Panel</span>
+                    <input type="file" accept="image/*" onChange={(e) => handleFileUpload(e, 'admin_logo_url')} className="hidden" />
+                  </label>
+                  {formData.admin_logo_url && (
+                    <button
+                      type="button"
+                      onClick={() => setFormData(prev => ({ ...prev, admin_logo_url: '' }))}
+                      className="block text-[10px] text-rose-300 hover:underline"
+                    >
+                      Usar logo general de la tienda
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs text-white/70 block mb-1">Nombre en la Cabecera</label>
+                <input
+                  type="text"
+                  required
+                  value={formData.name}
+                  onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
+                  className="w-full bg-white/10 border border-white/20 rounded-xl py-2 px-3 text-xs text-white focus:outline-none focus:border-cyan-400"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs text-white/70 block mb-1">Subtítulo del Panel (antes Admin V2 Pro)</label>
+                <input
+                  type="text"
+                  value={formData.admin_title}
+                  onChange={(e) => setFormData(prev => ({ ...prev, admin_title: e.target.value }))}
+                  placeholder="Ej. Panel Gerencial"
+                  className="w-full bg-white/10 border border-white/20 rounded-xl py-2 px-3 text-xs text-white focus:outline-none focus:border-cyan-400"
+                />
+              </div>
+
+              <div className="flex items-center gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAdminConfigModal(false);
+                    setShowPinModal(true);
+                  }}
+                  className="px-3 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-amber-300 font-bold text-xs transition-colors"
+                >
+                  Cambiar PIN
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-purple-600 text-white font-bold text-xs shadow-md transition-all"
+                >
+                  {saving ? 'Guardando...' : 'Guardar Cambios'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* MODAL CAMBIAR PIN DE SEGURIDAD */}
       {showPinModal && (

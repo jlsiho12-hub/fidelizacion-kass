@@ -128,7 +128,9 @@ export function initDB() {
     { name: 'pin_hash', type: 'TEXT DEFAULT ""' },
     { name: 'auth_secret', type: 'TEXT DEFAULT ""' },
     { name: 'facebook', type: 'TEXT DEFAULT ""' },
-    { name: 'tiktok', type: 'TEXT DEFAULT ""' }
+    { name: 'tiktok', type: 'TEXT DEFAULT ""' },
+    { name: 'admin_title', type: 'TEXT DEFAULT "Admin V2 Pro"' },
+    { name: 'admin_logo_url', type: 'TEXT DEFAULT ""' }
   ];
 
   for (const col of columnsToAdd) {
@@ -232,7 +234,9 @@ export function updateBusinessSettings(data) {
       stamps_target = COALESCE(?, stamps_target),
       referral_bonus = COALESCE(?, referral_bonus),
       rewards_list = COALESCE(?, rewards_list),
-      terms = COALESCE(?, terms)
+      terms = COALESCE(?, terms),
+      admin_title = COALESCE(?, admin_title),
+      admin_logo_url = COALESCE(?, admin_logo_url)
     WHERE id = 1
   `);
 
@@ -252,7 +256,7 @@ export function updateBusinessSettings(data) {
     data.welcome_title, data.welcome_subtitle, data.welcome_btn_text,
     data.register_title, data.register_subtitle, data.register_btn_text,
     data.stamps_target, data.referral_bonus,
-    rewardsJson, data.terms
+    rewardsJson, data.terms, data.admin_title, data.admin_logo_url
   );
 
   return getBusinessSettings();
