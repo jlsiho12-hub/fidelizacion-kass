@@ -209,7 +209,7 @@ export default function CustomerRegisterModal({
               </div>
               
               <p className="text-[11px] text-slate-500 leading-tight">
-                Código de quien te invitó (4 dígitos). Ambas recibirán 2 sellos extra al pagar tu primera compra.
+                Código de quien te invitó (4 dígitos). ¡Ambas recibirán 2 sellos de regalo automáticamente al registrarte!
               </p>
 
               <div className="pt-1">

@@ -1,17 +1,19 @@
 import React, { useState, useEffect } from 'react';
-import { Shield, Sparkles, RefreshCw, ArrowRight } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import CustomerCardView from './components/CustomerCardView';
 import CustomerRegisterModal from './components/CustomerRegisterModal';
 import AdminDashboard from './components/admin/AdminDashboard';
+import AdminLoginGate from './components/admin/AdminLoginGate';
 
 export default function App() {
   const [settings, setSettings] = useState(null);
   const [currentCustomer, setCurrentCustomer] = useState(null);
   const [isAdminView, setIsAdminView] = useState(false);
+  const [isAdminAuthenticated, setIsAdminAuthenticated] = useState(false);
   const [loading, setLoading] = useState(true);
   const [initialRefCode, setInitialRefCode] = useState('');
 
-  // 1. Cargar configuración del negocio
+  // 1. Cargar configuración pública del negocio
   const fetchSettings = async () => {
     try {
       const res = await fetch('/api/settings');
@@ -22,29 +24,35 @@ export default function App() {
     }
   };
 
-  // 2. Verificar URL params & persistencia de cliente/admin
+  // 2. Verificar ruta (/admin independiente vs vista cliente) y sesión segura
   useEffect(() => {
     const initApp = async () => {
       await fetchSettings();
 
       const urlParams = new URLSearchParams(window.location.search);
       const pathname = window.location.pathname;
-      const hash = window.location.hash;
 
       const cardParam = urlParams.get('card') || urlParams.get('code');
       const refParam = urlParams.get('ref');
-      const adminParam = urlParams.get('admin');
 
-      // Determinar si entra como Administrador
-      if (pathname.includes('/admin') || hash.includes('admin') || adminParam === 'true') {
+      // El panel administrativo solo existe en la ruta dedicada /admin
+      if (pathname.startsWith('/admin')) {
         setIsAdminView(true);
+        try {
+          const authRes = await fetch('/api/admin/session', { credentials: 'include' });
+          setIsAdminAuthenticated(authRes.ok);
+        } catch {
+          setIsAdminAuthenticated(false);
+        }
+        setLoading(false);
+        return;
       }
 
       if (refParam) {
         setInitialRefCode(refParam.toUpperCase());
       }
 
-      // Si ya hay un código guardado en este celular o en la URL, cargar cliente sin pedir login
+      // Cargar tarjeta del cliente guardado o por parámetro
       const savedCode = cardParam || localStorage.getItem('kassmoda_customer_code') || localStorage.getItem('casmoda_customer_code');
       if (savedCode) {
         try {
@@ -93,17 +101,31 @@ export default function App() {
     }
   };
 
-  // Guardar configuración (Admin)
+  // Guardar configuración (Admin autenticado)
   const handleSaveSettings = async (newSettings) => {
     const res = await fetch('/api/settings', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
       body: JSON.stringify(newSettings)
     });
+    if (res.status === 401) {
+      setIsAdminAuthenticated(false);
+      throw new Error('Sesión expirada. Inicia sesión nuevamente.');
+    }
     if (!res.ok) throw new Error('Error al guardar');
     const data = await res.json();
     setSettings(data);
     return data;
+  };
+
+  const handleAdminLogout = async () => {
+    try {
+      await fetch('/api/admin/logout', { method: 'POST', credentials: 'include' });
+    } catch {
+      // ignore
+    }
+    setIsAdminAuthenticated(false);
   };
 
   if (loading) {
@@ -117,21 +139,27 @@ export default function App() {
     );
   }
 
-  // VISTA ADMINISTRADOR / DUEÑO (Acceso independiente)
+  // VISTA ADMINISTRADOR / DUEÑO (Completamente separada y protegida por sesión criptográfica)
   if (isAdminView) {
+    if (!isAdminAuthenticated) {
+      return (
+        <AdminLoginGate
+          settings={settings}
+          onLoginSuccess={() => setIsAdminAuthenticated(true)}
+        />
+      );
+    }
+
     return (
       <AdminDashboard
         settings={settings}
         onSaveSettings={handleSaveSettings}
-        onExitAdmin={() => {
-          setIsAdminView(false);
-          window.history.pushState({}, '', '/');
-        }}
+        onLogout={handleAdminLogout}
       />
     );
   }
 
-  // VISTA CLIENTE
+  // VISTA CLIENTE (100% aislada: sin enlaces, botones ni referencias al panel administrativo)
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-between selection:bg-pink-500">
       <main className="flex-1">
@@ -150,20 +178,6 @@ export default function App() {
           />
         )}
       </main>
-
-      {/* Discreto pie para administradores */}
-      <footer className="no-print py-4 text-center border-t border-slate-900 bg-slate-950/80">
-        <button
-          onClick={() => {
-            setIsAdminView(true);
-            window.history.pushState({}, '', '/admin');
-          }}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-semibold text-slate-500 hover:text-pink-400 hover:bg-slate-900 transition-colors"
-        >
-          <Shield className="w-3.5 h-3.5" />
-          <span>Acceso Dueño del Negocio / Caja</span>
-        </button>
-      </footer>
     </div>
   );
 }

@@ -124,7 +124,9 @@ export function initDB() {
     { name: 'welcome_btn_text', type: 'TEXT DEFAULT "Entrar / Obtener mi tarjeta"' },
     { name: 'register_title', type: 'TEXT DEFAULT "Registra tu Tarjeta en 10 segundos"' },
     { name: 'register_subtitle', type: 'TEXT DEFAULT "Solo ingresa tu nombre y teléfono. Tu tarjeta quedará guardada en tu celular."' },
-    { name: 'register_btn_text', type: 'TEXT DEFAULT "¡Listo! Ver mi tarjeta"' }
+    { name: 'register_btn_text', type: 'TEXT DEFAULT "¡Listo! Ver mi tarjeta"' },
+    { name: 'pin_hash', type: 'TEXT DEFAULT ""' },
+    { name: 'auth_secret', type: 'TEXT DEFAULT ""' }
   ];
 
   for (const col of columnsToAdd) {
@@ -226,8 +228,7 @@ export function updateBusinessSettings(data) {
       stamps_target = COALESCE(?, stamps_target),
       referral_bonus = COALESCE(?, referral_bonus),
       rewards_list = COALESCE(?, rewards_list),
-      terms = COALESCE(?, terms),
-      pin = COALESCE(?, pin)
+      terms = COALESCE(?, terms)
     WHERE id = 1
   `);
 
@@ -247,7 +248,7 @@ export function updateBusinessSettings(data) {
     data.welcome_title, data.welcome_subtitle, data.welcome_btn_text,
     data.register_title, data.register_subtitle, data.register_btn_text,
     data.stamps_target, data.referral_bonus,
-    rewardsJson, data.terms, data.pin
+    rewardsJson, data.terms
   );
 
   return getBusinessSettings();

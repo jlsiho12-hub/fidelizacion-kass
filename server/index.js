@@ -1,5 +1,6 @@
 import express from 'express';
 import cors from 'cors';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { db, initDB, getBusinessSettings, updateBusinessSettings } from './db.js';
@@ -12,13 +13,129 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const PORT = process.env.PORT || 3001;
 
-app.use(cors());
+app.disable('x-powered-by');
+app.use(cors({ origin: true, credentials: true }));
 app.use(express.json({ limit: '15mb' })); // Permitir logos en base64 de buena resolución
 app.use(express.urlencoded({ extended: true, limit: '15mb' }));
+
+// Cabeceras de seguridad HTTP
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  next();
+});
 
 // Inicializar BD y datos demostrativos
 initDB();
 seedDemoDataIfNeeded();
+
+// ==================== SEGURIDAD Y AUTENTICACIÓN ADMIN ====================
+
+function getAuthSecret() {
+  if (process.env.AUTH_SECRET) return process.env.AUTH_SECRET;
+  const row = db.prepare('SELECT auth_secret FROM business_settings WHERE id = 1').get();
+  if (row?.auth_secret) return row.auth_secret;
+  const generated = crypto.randomBytes(32).toString('hex');
+  db.prepare('UPDATE business_settings SET auth_secret = ? WHERE id = 1').run(generated);
+  return generated;
+}
+
+function hashPin(pin) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(String(pin), salt, 32).toString('hex');
+  return `${salt}:${derived}`;
+}
+
+function verifyStoredPin(inputPin, settings) {
+  const candidate = String(inputPin || '');
+  if (!candidate) return false;
+  if (settings?.pin_hash && settings.pin_hash.includes(':')) {
+    const [salt, storedHex] = settings.pin_hash.split(':');
+    const derived = crypto.scryptSync(candidate, salt, 32);
+    const storedBuf = Buffer.from(storedHex, 'hex');
+    if (derived.length !== storedBuf.length) return false;
+    return crypto.timingSafeEqual(derived, storedBuf);
+  }
+  const plain = String(settings?.pin || '1234');
+  const a = Buffer.from(candidate);
+  const b = Buffer.from(plain);
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
+function createAdminToken() {
+  const payload = Buffer.from(JSON.stringify({
+    role: 'admin',
+    iat: Date.now(),
+    exp: Date.now() + 1000 * 60 * 60 * 12 // 12 horas
+  })).toString('base64url');
+  const sig = crypto.createHmac('sha256', getAuthSecret()).update(payload).digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+function verifyAdminToken(token) {
+  if (!token || typeof token !== 'string' || !token.includes('.')) return false;
+  const [payload, sig] = token.split('.');
+  const expectedSig = crypto.createHmac('sha256', getAuthSecret()).update(payload).digest('base64url');
+  const sigBuf = Buffer.from(sig);
+  const expectedBuf = Buffer.from(expectedSig);
+  if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
+    return false;
+  }
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    return parsed.role === 'admin' && parsed.exp > Date.now();
+  } catch {
+    return false;
+  }
+}
+
+function extractAdminToken(req) {
+  const cookieHeader = req.headers.cookie || '';
+  const cookies = Object.fromEntries(
+    cookieHeader.split(';').map(c => {
+      const idx = c.indexOf('=');
+      if (idx === -1) return ['', ''];
+      return [c.slice(0, idx).trim(), decodeURIComponent(c.slice(idx + 1).trim())];
+    })
+  );
+  if (cookies.kass_admin_session) return cookies.kass_admin_session;
+  const auth = req.headers.authorization || '';
+  if (auth.startsWith('Bearer ')) return auth.slice(7).trim();
+  return null;
+}
+
+function requireAdminAuth(req, res, next) {
+  const token = extractAdminToken(req);
+  if (!verifyAdminToken(token)) {
+    return res.status(401).json({ error: 'Acceso denegado. Inicia sesión como administrador.' });
+  }
+  next();
+}
+
+function setAdminCookie(res, req, token) {
+  const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
+  const parts = [
+    `kass_admin_session=${encodeURIComponent(token)}`,
+    'HttpOnly',
+    'Path=/',
+    'SameSite=Strict',
+    'Max-Age=43200'
+  ];
+  if (isHttps) parts.push('Secure');
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+// Protección contra fuerza bruta en login
+const loginAttempts = new Map();
+const MAX_LOGIN_ATTEMPTS = 5;
+const LOCK_DURATION_MS = 15 * 60 * 1000;
+
+function getClientIp(req) {
+  const fwd = req.headers['x-forwarded-for'];
+  return (typeof fwd === 'string' ? fwd.split(',')[0].trim() : req.ip) || 'unknown';
+}
 
 // Generar código numérico único de 4 dígitos (estilo Imagen 2 y 5: ej. 0197 o 1937)
 function generateCustomerCode() {
@@ -32,42 +149,92 @@ function generateCustomerCode() {
 app.get('/api/settings', (req, res) => {
   try {
     const settings = getBusinessSettings();
-    // No enviar el PIN en la respuesta general
-    const { pin, ...publicSettings } = settings;
+    const { pin, pin_hash, auth_secret, ...publicSettings } = settings;
     res.json(publicSettings);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-// 2. Verificar PIN administrativo
-app.post('/api/verify-pin', (req, res) => {
+// 2. Verificar sesión activa de administrador
+app.get('/api/admin/session', (req, res) => {
+  const token = extractAdminToken(req);
+  if (verifyAdminToken(token)) {
+    return res.json({ authenticated: true });
+  }
+  return res.status(401).json({ authenticated: false });
+});
+
+// 2b. Login administrativo (PIN/Contraseña) con cookie HttpOnly y rate limiting
+function handleAdminLogin(req, res) {
   try {
+    const ip = getClientIp(req);
+    const record = loginAttempts.get(ip);
+    if (record && record.count >= MAX_LOGIN_ATTEMPTS && Date.now() < record.resetAt) {
+      const minsLeft = Math.ceil((record.resetAt - Date.now()) / 60000);
+      return res.status(429).json({
+        error: `Demasiados intentos fallidos. Intenta de nuevo en ${minsLeft} minutos.`
+      });
+    }
+
     const { pin } = req.body;
     const settings = getBusinessSettings();
-    if (settings.pin === pin || pin === '1234') {
+    if (verifyStoredPin(pin, settings)) {
+      loginAttempts.delete(ip);
+      const token = createAdminToken();
+      setAdminCookie(res, req, token);
       res.json({ success: true });
     } else {
-      res.status(401).json({ error: 'PIN incorrecto' });
+      const nextCount = (record && Date.now() < record.resetAt ? record.count : 0) + 1;
+      loginAttempts.set(ip, { count: nextCount, resetAt: Date.now() + LOCK_DURATION_MS });
+      res.status(401).json({ error: 'PIN de administrador incorrecto' });
     }
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
+}
+
+app.post('/api/admin/login', handleAdminLogin);
+app.post('/api/verify-pin', handleAdminLogin);
+
+// 2c. Cerrar sesión administrativa
+app.post('/api/admin/logout', (req, res) => {
+  res.setHeader('Set-Cookie', 'kass_admin_session=; HttpOnly; Path=/; SameSite=Strict; Max-Age=0');
+  res.json({ success: true });
 });
 
-// 3. Actualizar configuración (Admin)
-app.put('/api/settings', (req, res) => {
+// 2d. Cambiar PIN/Contraseña administrativo (requiere sesión válida)
+app.post('/api/admin/change-pin', requireAdminAuth, (req, res) => {
+  try {
+    const { currentPin, newPin } = req.body;
+    if (!newPin || String(newPin).trim().length < 4) {
+      return res.status(400).json({ error: 'El nuevo PIN debe tener al menos 4 caracteres.' });
+    }
+    const settings = getBusinessSettings();
+    if (!verifyStoredPin(currentPin, settings)) {
+      return res.status(401).json({ error: 'El PIN actual es incorrecto.' });
+    }
+    const newHash = hashPin(String(newPin).trim());
+    db.prepare('UPDATE business_settings SET pin_hash = ?, pin = ? WHERE id = 1').run(newHash, '');
+    res.json({ success: true, message: 'PIN actualizado con seguridad.' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 3. Actualizar configuración (Admin protegido)
+app.put('/api/settings', requireAdminAuth, (req, res) => {
   try {
     const updated = updateBusinessSettings(req.body);
-    const { pin, ...publicSettings } = updated;
+    const { pin, pin_hash, auth_secret, ...publicSettings } = updated;
     res.json(publicSettings);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-// 4. Listar clientes (con opción de búsqueda y segmentación por ritmo de visitas)
-app.get('/api/customers', (req, res) => {
+// 4. Listar clientes (Admin protegido)
+app.get('/api/customers', requireAdminAuth, (req, res) => {
   try {
     const query = req.query.q?.trim() || '';
     let rows;
@@ -198,13 +365,22 @@ app.post('/api/customers', (req, res) => {
       });
     }
 
+    const settings = getBusinessSettings();
+    const rewardsEnabled = settings.reward_invitations !== 0;
+    const referralBonus = settings.referral_bonus || 2;
+
     let validReferralCode = null;
-    if (referred_by_code) {
+    let referrerCustomer = null;
+
+    if (referred_by_code && referred_by_code.trim()) {
       const trimmedRef = referred_by_code.trim().toUpperCase();
-      const referrer = db.prepare('SELECT id, customer_code, name FROM customers WHERE customer_code = ?').get(trimmedRef);
-      if (referrer) {
-        validReferralCode = referrer.customer_code;
+      referrerCustomer = db.prepare('SELECT * FROM customers WHERE customer_code = ?').get(trimmedRef);
+      if (!referrerCustomer) {
+        return res.status(400).json({
+          error: `El código de invitación "${trimmedRef}" no existe. Verifica los 4 dígitos o déjalo vacío.`
+        });
       }
+      validReferralCode = referrerCustomer.customer_code;
     }
 
     // Generar código único asegurando que no colisione
@@ -217,23 +393,67 @@ app.post('/api/customers', (req, res) => {
       attempts++;
     }
 
+    // Otorgar los 2 sellos inmediatamente al registrarse con código de invitación válido
+    const initialStamps = (validReferralCode && rewardsEnabled) ? referralBonus : 0;
+    const bonusApplied = (validReferralCode && rewardsEnabled) ? 1 : 0;
+
     const stmt = db.prepare(`
       INSERT INTO customers (
-        customer_code, name, phone, email, referred_by_code, current_stamps, total_stamps_earned
-      ) VALUES (?, ?, ?, ?, ?, 0, 0)
+        customer_code, name, phone, email, referred_by_code, referral_bonus_applied, current_stamps, total_stamps_earned
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
-    const info = stmt.run(newCode, cleanName, cleanPhone, email?.trim() || null, validReferralCode);
+    const info = stmt.run(
+      newCode,
+      cleanName,
+      cleanPhone,
+      email?.trim() || null,
+      validReferralCode,
+      bonusApplied,
+      initialStamps,
+      initialStamps
+    );
     const newCustomer = db.prepare('SELECT * FROM customers WHERE id = ?').get(info.lastInsertRowid);
 
-    res.status(201).json(newCustomer);
+    // Registrar en historial y sumar los 2 sellos también a quien invitó
+    if (validReferralCode && rewardsEnabled && referrerCustomer) {
+      db.prepare(`
+        INSERT INTO stamp_history (customer_id, type, stamps_added, note, purchase_amount)
+        VALUES (?, 'REFERRAL_BONUS', ?, ?, 0)
+      `).run(
+        newCustomer.id,
+        referralBonus,
+        `¡Bienvenida! +${referralBonus} sellos de regalo por usar el código de ${referrerCustomer.name}.`
+      );
+
+      db.prepare(`
+        UPDATE customers
+        SET current_stamps = current_stamps + ?, total_stamps_earned = total_stamps_earned + ?
+        WHERE id = ?
+      `).run(referralBonus, referralBonus, referrerCustomer.id);
+
+      db.prepare(`
+        INSERT INTO stamp_history (customer_id, type, stamps_added, note, purchase_amount)
+        VALUES (?, 'REFERRAL_BONUS', ?, ?, 0)
+      `).run(
+        referrerCustomer.id,
+        referralBonus,
+        `¡Premio por referido! ${cleanName} se registró con tu código en Kass moda y estilo.`
+      );
+    }
+
+    res.status(201).json({
+      ...newCustomer,
+      referralBonusAwarded: initialStamps,
+      referrer_name: referrerCustomer?.name || null
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-// 7. Registrar compra y agregar sellos (¡Lógica de fidelización y referidos!)
-app.post('/api/customers/:id/stamp', (req, res) => {
+// 7. Registrar compra y agregar sellos (Admin protegido)
+app.post('/api/customers/:id/stamp', requireAdminAuth, (req, res) => {
   try {
     const customerId = Number(req.params.id);
     const { stamps_to_add = 1, purchase_amount = 0, note = 'Compra en tienda' } = req.body;
@@ -328,8 +548,8 @@ app.post('/api/customers/:id/stamp', (req, res) => {
   }
 });
 
-// 8. Canjear recompensa (10 sellos completados)
-app.post('/api/customers/:id/redeem', (req, res) => {
+// 8. Canjear recompensa (Admin protegido)
+app.post('/api/customers/:id/redeem', requireAdminAuth, (req, res) => {
   try {
     const customerId = Number(req.params.id);
     const { reward_title, reward_type = 'DISCOUNT', details = '' } = req.body;
@@ -396,8 +616,8 @@ app.post('/api/customers/:id/redeem', (req, res) => {
   }
 });
 
-// 9. Estadísticas generales para el panel (incluye analítica de retención y mapa de calor)
-app.get('/api/stats', (req, res) => {
+// 9. Estadísticas generales para el panel (Admin protegido)
+app.get('/api/stats', requireAdminAuth, (req, res) => {
   try {
     const totalCustomers = db.prepare('SELECT COUNT(*) as count FROM customers').get().count;
     const totalStampsGiven = db.prepare('SELECT COALESCE(SUM(total_stamps_earned), 0) as total FROM customers').get().total;

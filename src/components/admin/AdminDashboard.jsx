@@ -14,13 +14,15 @@ import CustomerRegisterModal from '../CustomerRegisterModal';
 import LoyaltyCard from '../LoyaltyCard';
 import { POPULAR_STICKER_EMOJIS } from '../../utils/themeUtils';
 
-export default function AdminDashboard({ settings, onSaveSettings, onExitAdmin }) {
+export default function AdminDashboard({ settings, onSaveSettings, onLogout }) {
   const [activeMenu, setActiveMenu] = useState('mypage'); // 'mypage', 'customers', 'home', 'poster', 'scanner'
   const [pageSubTab, setPageSubTab] = useState('card'); // 'welcome', 'register', 'card'
   const [customerFilter, setCustomerFilter] = useState('all');
   const [stats, setStats] = useState(null);
   const [saving, setSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [showPinModal, setShowPinModal] = useState(false);
+  const [pinForm, setPinForm] = useState({ currentPin: '', newPin: '', msg: '', err: '' });
 
   const navigateToCustomers = (filterKey = 'all') => {
     setCustomerFilter(filterKey);
@@ -60,16 +62,40 @@ export default function AdminDashboard({ settings, onSaveSettings, onExitAdmin }
     register_title: settings?.register_title || 'Registra tu Tarjeta en 10 segundos',
     register_subtitle: settings?.register_subtitle || 'Solo ingresa tu nombre y teléfono. Tu tarjeta quedará guardada en tu celular.',
     register_btn_text: settings?.register_btn_text || '¡Listo! Ver mi tarjeta',
-    terms: settings?.terms || '',
-    pin: '1234'
+    terms: settings?.terms || ''
   });
 
   // Cargar estadísticas
   const loadStats = () => {
-    fetch('/api/stats')
-      .then(res => res.json())
-      .then(data => setStats(data))
+    fetch('/api/stats', { credentials: 'include' })
+      .then(res => {
+        if (res.status === 401 && onLogout) {
+          onLogout();
+          return null;
+        }
+        return res.json();
+      })
+      .then(data => { if (data) setStats(data); })
       .catch(console.error);
+  };
+
+  const handleChangePin = async (e) => {
+    e.preventDefault();
+    setPinForm(p => ({ ...p, msg: '', err: '' }));
+    try {
+      const res = await fetch('/api/admin/change-pin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ currentPin: pinForm.currentPin, newPin: pinForm.newPin })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Error al cambiar PIN');
+      setPinForm({ currentPin: '', newPin: '', msg: '¡PIN actualizado con seguridad!', err: '' });
+      setTimeout(() => setShowPinModal(false), 1500);
+    } catch (err) {
+      setPinForm(p => ({ ...p, err: err.message }));
+    }
   };
 
   useEffect(() => {
@@ -167,9 +193,9 @@ export default function AdminDashboard({ settings, onSaveSettings, onExitAdmin }
             <span>+ Marcar sello</span>
           </motion.button>
 
-          <div className="flex items-center justify-between px-2 text-[11px] text-white/40">
-            <button onClick={onExitAdmin} className="hover:text-white transition-colors">Ver como cliente</button>
-            <button onClick={() => { localStorage.removeItem('kass_admin_auth'); window.location.reload(); }} className="hover:text-red-400">Salir</button>
+          <div className="flex items-center justify-between px-2 text-[11px] text-white/50">
+            <button onClick={() => setShowPinModal(true)} className="hover:text-amber-300 transition-colors">Cambiar PIN</button>
+            <button onClick={onLogout} className="hover:text-rose-400 transition-colors">Cerrar sesión</button>
           </div>
         </div>
       </aside>
@@ -1294,6 +1320,52 @@ export default function AdminDashboard({ settings, onSaveSettings, onExitAdmin }
           </div>
         )}
       </main>
+
+      {/* MODAL CAMBIAR PIN DE SEGURIDAD */}
+      {showPinModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+          <div className="glass-panel rounded-3xl p-6 max-w-sm w-full text-white space-y-4 relative">
+            <button
+              onClick={() => setShowPinModal(false)}
+              className="absolute top-4 right-4 text-white/50 hover:text-white text-sm"
+            >
+              ✕
+            </button>
+            <h3 className="font-bold text-base">Cambiar PIN de Administrador</h3>
+            {pinForm.err && <div className="p-2.5 rounded-xl bg-rose-500/20 text-rose-200 text-xs">{pinForm.err}</div>}
+            {pinForm.msg && <div className="p-2.5 rounded-xl bg-emerald-500/20 text-emerald-200 text-xs">{pinForm.msg}</div>}
+            <form onSubmit={handleChangePin} className="space-y-3">
+              <div>
+                <label className="text-xs text-white/70 block mb-1">PIN Actual</label>
+                <input
+                  type="password"
+                  required
+                  value={pinForm.currentPin}
+                  onChange={e => setPinForm(p => ({ ...p, currentPin: e.target.value }))}
+                  className="w-full bg-white/10 border border-white/20 rounded-xl py-2 px-3 text-xs text-white focus:outline-none focus:border-purple-400"
+                />
+              </div>
+              <div>
+                <label className="text-xs text-white/70 block mb-1">Nuevo PIN (mínimo 4 caracteres)</label>
+                <input
+                  type="password"
+                  required
+                  minLength={4}
+                  value={pinForm.newPin}
+                  onChange={e => setPinForm(p => ({ ...p, newPin: e.target.value }))}
+                  className="w-full bg-white/10 border border-white/20 rounded-xl py-2 px-3 text-xs text-white focus:outline-none focus:border-purple-400"
+                />
+              </div>
+              <button
+                type="submit"
+                className="w-full py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs transition-colors"
+              >
+                Guardar Nuevo PIN
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
