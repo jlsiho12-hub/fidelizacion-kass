@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import { 
-  Home, Users, FileText, QrCode, Settings as SettingsIcon, Plus,
+  Home, Users, FileText, QrCode, Settings as SettingsIcon, Plus, Search,
   Sparkles, Gift, Check, LogOut, ArrowLeft, Smartphone, ExternalLink,
   ChevronRight, ToggleLeft, ToggleRight, Star, Upload, Save, Eye,
   TrendingUp, UserPlus, Award, ArrowUpRight, Clock, Activity, BarChart3
@@ -15,9 +15,10 @@ import LoyaltyCard from '../LoyaltyCard';
 import { POPULAR_STICKER_EMOJIS } from '../../utils/themeUtils';
 
 export default function AdminDashboard({ settings, onSaveSettings, onLogout }) {
-  const [activeMenu, setActiveMenu] = useState('mypage'); // 'mypage', 'customers', 'home', 'poster', 'scanner'
+  const [activeMenu, setActiveMenu] = useState('home'); // Iniciar en el Dashboard Glassy V2
   const [pageSubTab, setPageSubTab] = useState('card'); // 'welcome', 'register', 'card'
   const [customerFilter, setCustomerFilter] = useState('all');
+  const [topSearch, setTopSearch] = useState('');
   const [stats, setStats] = useState(null);
   const [saving, setSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
@@ -132,62 +133,93 @@ export default function AdminDashboard({ settings, onSaveSettings, onLogout }) {
   };
 
   return (
-    <div className="min-h-screen bg-[#0c0d14] bg-[radial-gradient(ellipse_at_top_left,_var(--tw-gradient-stops))] from-purple-950/40 via-[#0e0f17] to-[#090a0f] text-slate-900 flex font-sans antialiased">
+    <div className="min-h-screen bg-[#071520] bg-[radial-gradient(ellipse_at_top_left,_var(--tw-gradient-stops))] from-[#143d52]/70 via-[#0a1d2c] to-[#050c14] text-slate-900 flex font-sans antialiased relative overflow-hidden">
+      {/* Orbes de luz atmosférica animada detrás del cristal */}
+      <motion.div
+        animate={{ x: [0, 30, 0], y: [0, -20, 0], opacity: [0.35, 0.55, 0.35] }}
+        transition={{ duration: 10, repeat: Infinity, ease: 'easeInOut' }}
+        className="w-[460px] h-[460px] rounded-full bg-cyan-500/20 blur-[120px] fixed -top-24 -left-24 pointer-events-none"
+      />
+      <motion.div
+        animate={{ x: [0, -25, 0], y: [0, 25, 0], opacity: [0.3, 0.5, 0.3] }}
+        transition={{ duration: 12, repeat: Infinity, ease: 'easeInOut' }}
+        className="w-[500px] h-[500px] rounded-full bg-purple-600/20 blur-[130px] fixed -bottom-32 right-0 pointer-events-none"
+      />
+
       {/* 1. SIDEBAR FLOTANTE GLASSY V2 */}
-      <aside className="w-64 m-3 rounded-3xl glass-panel text-white flex flex-col justify-between shrink-0 p-4">
-        <div>
+      <aside className="w-64 m-3 rounded-3xl glass-panel text-white flex flex-col justify-between shrink-0 p-4 relative z-20">
+        <div className="space-y-5">
           {/* Logo y Nombre */}
-          <div className="flex items-center gap-3 px-3 py-4 mb-4 border-b border-white/10">
+          <div className="flex items-center gap-3 px-2.5 py-3 border-b border-white/10">
             {formData.logo_url ? (
-              <img src={formData.logo_url} alt="Logo" className="w-10 h-10 rounded-2xl object-cover bg-black border border-white/20 shadow-md" />
+              <img src={formData.logo_url} alt="Logo" className="w-10 h-10 rounded-2xl object-cover bg-black border border-white/25 shadow-lg" />
             ) : (
-              <div className="w-10 h-10 rounded-2xl bg-white/10 border border-white/20 flex items-center justify-center font-bold text-amber-300 shadow-inner">
+              <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-amber-400/25 to-purple-500/25 border border-white/25 flex items-center justify-center font-bold text-amber-300 shadow-inner">
                 {(formData.name || 'KM').substring(0, 2).toUpperCase()}
               </div>
             )}
             <div className="truncate">
               <h2 className="font-bold text-sm text-white truncate">{formData.name}</h2>
-              <span className="text-[11px] text-white/50 block">Moda & Estilo</span>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-cyan-300 block">Admin V2 Pro</span>
             </div>
           </div>
 
-          {/* Menú tipo píldora */}
-          <nav className="space-y-1.5">
-            {[
-              { id: 'mypage', label: 'Mi página', icon: FileText, color: 'text-purple-400' },
-              { id: 'customers', label: `Clientes (${stats?.totalCustomers || 0})`, icon: Users, color: 'text-pink-400' },
-              { id: 'poster', label: 'QR de unión', icon: QrCode, color: 'text-emerald-400' },
-              { id: 'home', label: 'Métricas & Gráficas', icon: BarChart3, color: 'text-amber-400' }
-            ].map(item => {
-              const Icon = item.icon;
-              const isActive = activeMenu === item.id;
-              return (
-                <motion.button
-                  key={item.id}
-                  whileHover={{ x: 3 }}
-                  whileTap={{ scale: 0.98 }}
-                  onClick={() => setActiveMenu(item.id)}
-                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-xs font-bold transition-all ${
-                    isActive
-                      ? 'bg-white/15 text-white border border-white/20 shadow-lg shadow-black/20'
-                      : 'text-white/60 hover:text-white hover:bg-white/5 border border-transparent'
-                  }`}
-                >
-                  <Icon className={`w-4 h-4 ${item.color}`} />
-                  <span>{item.label}</span>
-                </motion.button>
-              );
-            })}
+          {/* Menú Agrupado con layoutId animado */}
+          <nav className="space-y-4">
+            <div>
+              <span className="px-3 text-[10px] font-extrabold uppercase tracking-widest text-white/35 block mb-1.5">
+                Centro de Control
+              </span>
+              <div className="space-y-1">
+                {[
+                  { id: 'home', label: 'Métricas & Ritmo', icon: BarChart3, color: 'text-amber-300', badge: null },
+                  { id: 'customers', label: 'Clientes', icon: Users, color: 'text-cyan-300', badge: stats?.totalCustomers },
+                  { id: 'mypage', label: 'Mi página & Tarjeta', icon: FileText, color: 'text-purple-300', badge: null },
+                  { id: 'poster', label: 'QR de unión', icon: QrCode, color: 'text-emerald-300', badge: null }
+                ].map(item => {
+                  const Icon = item.icon;
+                  const isActive = activeMenu === item.id;
+                  return (
+                    <motion.button
+                      key={item.id}
+                      whileHover={{ x: 3 }}
+                      whileTap={{ scale: 0.97 }}
+                      onClick={() => setActiveMenu(item.id)}
+                      className={`relative w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs font-bold transition-colors ${
+                        isActive ? 'text-white' : 'text-white/60 hover:text-white'
+                      }`}
+                    >
+                      {isActive && (
+                        <motion.div
+                          layoutId="activeNavPill"
+                          transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+                          className="absolute inset-0 rounded-2xl bg-white/15 border border-white/25 shadow-lg shadow-black/20"
+                        />
+                      )}
+                      <span className="relative z-10 flex items-center gap-3">
+                        <Icon className={`w-4 h-4 ${item.color}`} />
+                        <span>{item.label}</span>
+                      </span>
+                      {item.badge !== null && item.badge !== undefined && (
+                        <span className="relative z-10 text-[10px] font-black px-2 py-0.5 rounded-full bg-white/15 text-white border border-white/15">
+                          {item.badge}
+                        </span>
+                      )}
+                    </motion.button>
+                  );
+                })}
+              </div>
+            </div>
           </nav>
         </div>
 
-        {/* Botón inferior morado fijo: "+ Marcar sello" */}
+        {/* Botón inferior: "+ Marcar sello" + Seguridad */}
         <div className="space-y-3 pt-4 border-t border-white/10">
           <motion.button
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.97 }}
+            whileHover={{ scale: 1.03, y: -2 }}
+            whileTap={{ scale: 0.96 }}
             onClick={() => setActiveMenu('scanner')}
-            className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-[#7c3aed] to-[#a855f7] hover:from-[#6d28d9] hover:to-[#9333ea] text-white font-bold text-xs shadow-lg shadow-purple-900/40 flex items-center justify-center gap-2 transition-all"
+            className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-cyan-500 via-purple-600 to-pink-500 text-white font-extrabold text-xs shadow-lg shadow-purple-900/40 flex items-center justify-center gap-2 transition-all"
           >
             <Plus className="w-4 h-4" />
             <span>+ Marcar sello</span>
@@ -200,13 +232,67 @@ export default function AdminDashboard({ settings, onSaveSettings, onLogout }) {
         </div>
       </aside>
 
-      {/* 2. ÁREA PRINCIPAL */}
-      <main className="flex-1 flex overflow-y-auto">
+      {/* 2. COLUMNA DERECHA: TOP BAR FLOTANTE + CONTENIDO ANIMADO */}
+      <div className="flex-1 flex flex-col min-w-0 relative z-10">
+        {/* Top Floating Glass Bar */}
+        <header className="mx-3 mt-3 px-4 py-2.5 rounded-full glass-pill flex items-center justify-between gap-4">
+          <div className="relative flex-1 max-w-md">
+            <Search className="w-3.5 h-3.5 text-white/40 absolute left-3.5 top-2.5" />
+            <input
+              type="text"
+              value={topSearch}
+              onChange={(e) => {
+                setTopSearch(e.target.value);
+                if (activeMenu !== 'customers' && e.target.value.trim()) {
+                  setActiveMenu('customers');
+                }
+              }}
+              placeholder="Buscar clienta, teléfono o código (ej. 1937)..."
+              className="w-full bg-white/10 border border-white/15 rounded-full py-1.5 pl-9 pr-4 text-xs text-white placeholder-white/40 focus:outline-none focus:border-cyan-400/60 transition-all"
+            />
+          </div>
+
+          <div className="flex items-center gap-2.5 shrink-0">
+            <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-[11px] font-bold">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+              <span>Club Activo</span>
+            </span>
+
+            <motion.button
+              whileHover={{ scale: 1.04 }}
+              whileTap={{ scale: 0.95 }}
+              onClick={() => setActiveMenu('scanner')}
+              className="px-3.5 py-1.5 rounded-full bg-white text-slate-950 text-[11px] font-extrabold shadow-sm flex items-center gap-1"
+            >
+              <Plus className="w-3 h-3" />
+              <span>Caja</span>
+            </motion.button>
+
+            <div className="flex items-center gap-2 pl-2 border-l border-white/15">
+              <div className="w-7 h-7 rounded-full bg-gradient-to-tr from-amber-400 to-pink-500 text-slate-950 font-black text-[10px] flex items-center justify-center">
+                {(formData.name || 'KM').substring(0, 2).toUpperCase()}
+              </div>
+              <span className="hidden md:block text-xs font-bold text-white/90">Dueño</span>
+            </div>
+          </div>
+        </header>
+
+        {/* ÁREA PRINCIPAL CON TRANSICIONES ANIMADAS */}
+        <main className="flex-1 flex overflow-y-auto">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={activeMenu}
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.22, ease: 'easeOut' }}
+              className="flex-1 flex w-full"
+            >
         {/* ================= SECCIÓN MI PÁGINA (BIENVENIDA / REGISTRO / TARJETA) ================= */}
         {activeMenu === 'mypage' && (
           <div className="flex-1 flex flex-col xl:flex-row p-6 xl:p-8 gap-8 max-w-7xl mx-auto w-full">
             {/* Panel Central con Formulario */}
-            <div className="flex-1 bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-slate-200/80 space-y-6">
+            <div className="flex-1 bg-white/95 backdrop-blur-xl rounded-3xl p-6 sm:p-8 shadow-2xl border border-white/40 space-y-6">
               {/* Encabezado: "Mi página • Publicada" y Pestañas: 1 Bienvenida | 2 Registro | 3 Tarjeta */}
               <div className="border-b border-slate-100 pb-4">
                 <div className="flex items-center gap-2 mb-3">
@@ -1301,6 +1387,7 @@ export default function AdminDashboard({ settings, onSaveSettings, onLogout }) {
             <CustomerManagement 
               settings={formData} 
               initialFilter={customerFilter}
+              externalSearch={topSearch}
               onOpenCashierWithCustomer={() => setActiveMenu('scanner')} 
             />
           </div>
@@ -1319,7 +1406,10 @@ export default function AdminDashboard({ settings, onSaveSettings, onLogout }) {
             <StorePoster settings={formData} />
           </div>
         )}
-      </main>
+            </motion.div>
+          </AnimatePresence>
+        </main>
+      </div>
 
       {/* MODAL CAMBIAR PIN DE SEGURIDAD */}
       {showPinModal && (
