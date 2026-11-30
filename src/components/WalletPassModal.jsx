@@ -1,10 +1,33 @@
-import React, { useState } from 'react';
-import { Smartphone, Download, Check } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Smartphone, Download, Check, Share, MoreVertical, PlusSquare } from 'lucide-react';
 import { generateQrDataUrl } from '../utils/themeUtils';
 
 export default function WalletPassModal({ customer, settings, onClose }) {
   const [downloading, setDownloading] = useState(false);
   const [downloadSuccess, setDownloadSuccess] = useState(false);
+  const [installPromptEvent, setInstallPromptEvent] = useState(null);
+  const [installTab, setInstallTab] = useState(() => {
+    const ua = navigator.userAgent || '';
+    return /iPhone|iPad|iPod/i.test(ua) ? 'ios' : 'android';
+  });
+
+  useEffect(() => {
+    const handler = (e) => {
+      e.preventDefault();
+      setInstallPromptEvent(e);
+    };
+    window.addEventListener('beforeinstallprompt', handler);
+    return () => window.removeEventListener('beforeinstallprompt', handler);
+  }, []);
+
+  const handleNativeInstall = async () => {
+    if (!installPromptEvent) return;
+    installPromptEvent.prompt();
+    const choice = await installPromptEvent.userChoice;
+    if (choice?.outcome === 'accepted') {
+      setInstallPromptEvent(null);
+    }
+  };
 
   // Descargar tarjeta digital VIP negra y dorada (Kass Gold VIP) para guardar en galería/álbum
   const downloadDigitalPassImage = async () => {
@@ -184,8 +207,8 @@ export default function WalletPassModal({ customer, settings, onClose }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="bg-[#0d0d10] border border-[#d4af37]/40 rounded-3xl p-6 sm:p-7 max-w-md w-full relative shadow-2xl space-y-5">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-200 overflow-y-auto">
+      <div className="bg-[#0d0d10] border border-[#d4af37]/40 rounded-3xl p-6 sm:p-7 max-w-md w-full relative shadow-2xl space-y-5 my-4">
         <button
           onClick={onClose}
           className="absolute top-4 right-4 w-8 h-8 rounded-full bg-white/10 text-white/60 hover:text-white flex items-center justify-center"
@@ -198,61 +221,111 @@ export default function WalletPassModal({ customer, settings, onClose }) {
             <Smartphone className="w-7 h-7" />
           </div>
           <h3 className="font-serif font-bold text-xl sm:text-2xl text-white">
-            Lleva tu Tarjeta en el Celular
+            Instala tu Tarjeta como App
           </h3>
           <p className="text-xs text-white/60 mt-1">
-            Guárdala directo en tu teléfono sin instalar aplicaciones externas ni crear cuentas.
+            Guarda <strong>{settings?.name || 'Kass moda y estilo'}</strong> en la pantalla de inicio de tu celular para entrar en 1 toque.
           </p>
         </div>
 
-        {/* Opciones simples sin fricción */}
-        <div className="space-y-3">
-          {/* Opción 1: Pantalla de Inicio (App directa) */}
-          <div className="p-4 rounded-2xl bg-black/50 border border-white/10 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-white flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-[#d4af37]"></span>
-                Opción 1: Guardar en Pantalla de Inicio
-              </span>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#d4af37]/20 text-[#f6e095]">
-                Recomendada
-              </span>
+        {/* Opción 1: Instructivo interactivo iOS & Android */}
+        <div className="p-4 rounded-2xl bg-black/50 border border-white/10 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-bold text-white">Elige tu celular:</span>
+            <div className="flex bg-white/10 p-0.5 rounded-full border border-white/10">
+              <button
+                type="button"
+                onClick={() => setInstallTab('ios')}
+                className={`px-3 py-1 rounded-full text-[11px] font-bold transition-all ${
+                  installTab === 'ios' ? 'bg-[#d4af37] text-stone-950 shadow-sm' : 'text-white/60 hover:text-white'
+                }`}
+              >
+                iPhone (iOS)
+              </button>
+              <button
+                type="button"
+                onClick={() => setInstallTab('android')}
+                className={`px-3 py-1 rounded-full text-[11px] font-bold transition-all ${
+                  installTab === 'android' ? 'bg-[#d4af37] text-stone-950 shadow-sm' : 'text-white/60 hover:text-white'
+                }`}
+              >
+                Android
+              </button>
             </div>
-            <p className="text-[11px] text-white/65 leading-relaxed">
-              En Chrome o Safari, toca <strong>Compartir / Menú (⋮ o ⎋)</strong> y elige <strong>"Agregar a pantalla de inicio"</strong>. Tendrás el ícono directo de <strong>Kass moda y estilo</strong> con tus sellos siempre actualizados.
-            </p>
           </div>
 
-          {/* Opción 2: Descargar Tarjeta Kass Gold VIP en Imagen */}
-          <div className="p-4 rounded-2xl bg-black/50 border border-[#d4af37]/30 space-y-3">
-            <span className="text-xs font-bold text-white flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
-              Opción 2: Descargar tu Tarjeta Gold VIP
-            </span>
-            <p className="text-[11px] text-white/65 leading-relaxed">
-              Descarga una imagen en alta calidad con tu código QR y tus sellos actuales para mostrarla en caja incluso sin internet.
-            </p>
-
-            <button
-              onClick={downloadDigitalPassImage}
-              disabled={downloading}
-              className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-[#d4af37] via-[#f0cf70] to-[#c4972a] hover:brightness-110 text-stone-950 font-extrabold text-xs shadow-md flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-50"
-            >
-              {downloading ? (
-                <span>Generando tarjeta VIP...</span>
-              ) : downloadSuccess ? (
-                <>
-                  <Check className="w-4 h-4" />
-                  <span>¡Tarjeta Guardada en tu Galería!</span>
-                </>
-              ) : (
-                <>
-                  <Download className="w-4 h-4" />
-                  <span>Descargar Tarjeta Kass Gold VIP</span>
-                </>
+          {installTab === 'ios' ? (
+            <div className="space-y-2 text-[11px] text-white/80 leading-relaxed pt-1">
+              <div className="flex items-start gap-2.5">
+                <span className="w-5 h-5 rounded-full bg-[#d4af37]/20 text-[#f6e095] font-black text-[10px] flex items-center justify-center shrink-0">1</span>
+                <p>Abre este enlace en <strong>Safari</strong> y toca el botón <strong>Compartir</strong> <Share className="w-3.5 h-3.5 inline text-sky-400" /> en la barra inferior.</p>
+              </div>
+              <div className="flex items-start gap-2.5">
+                <span className="w-5 h-5 rounded-full bg-[#d4af37]/20 text-[#f6e095] font-black text-[10px] flex items-center justify-center shrink-0">2</span>
+                <p>Desliza hacia abajo y selecciona <strong>"Agregar a pantalla de inicio"</strong> <PlusSquare className="w-3.5 h-3.5 inline text-white" />.</p>
+              </div>
+              <div className="flex items-start gap-2.5">
+                <span className="w-5 h-5 rounded-full bg-[#d4af37]/20 text-[#f6e095] font-black text-[10px] flex items-center justify-center shrink-0">3</span>
+                <p>Toca <strong>"Agregar"</strong> arriba a la derecha. ¡Listo! Verás el sello dorado en tu iPhone.</p>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-2.5 text-[11px] text-white/80 leading-relaxed pt-1">
+              {installPromptEvent && (
+                <button
+                  type="button"
+                  onClick={handleNativeInstall}
+                  className="w-full py-2.5 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs shadow-md flex items-center justify-center gap-2 transition-all active:scale-95"
+                >
+                  <Smartphone className="w-4 h-4" />
+                  <span>Instalar App Directa en Android</span>
+                </button>
               )}
-            </button>
-          </div>
+              <div className="flex items-start gap-2.5">
+                <span className="w-5 h-5 rounded-full bg-[#d4af37]/20 text-[#f6e095] font-black text-[10px] flex items-center justify-center shrink-0">1</span>
+                <p>En <strong>Google Chrome</strong>, toca el menú de los <strong>3 puntos</strong> <MoreVertical className="w-3.5 h-3.5 inline text-white" /> arriba a la derecha.</p>
+              </div>
+              <div className="flex items-start gap-2.5">
+                <span className="w-5 h-5 rounded-full bg-[#d4af37]/20 text-[#f6e095] font-black text-[10px] flex items-center justify-center shrink-0">2</span>
+                <p>Toca <strong>"Instalar aplicación"</strong> o <strong>"Agregar a la pantalla principal"</strong>.</p>
+              </div>
+              <div className="flex items-start gap-2.5">
+                <span className="w-5 h-5 rounded-full bg-[#d4af37]/20 text-[#f6e095] font-black text-[10px] flex items-center justify-center shrink-0">3</span>
+                <p>Confirma tocando <strong>"Instalar"</strong> y el ícono dorado quedará en tu menú de apps.</p>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Opción 2: Descargar Tarjeta Kass Gold VIP en Imagen */}
+        <div className="p-4 rounded-2xl bg-black/50 border border-[#d4af37]/30 space-y-3">
+          <span className="text-xs font-bold text-white flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
+            Descargar Tarjeta Gold VIP (Para galería)
+          </span>
+          <p className="text-[11px] text-white/65 leading-relaxed">
+            Descarga tu tarjeta en imagen con tu QR y sellos actuales para mostrarla en caja incluso sin internet.
+          </p>
+
+          <button
+            onClick={downloadDigitalPassImage}
+            disabled={downloading}
+            className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-[#d4af37] via-[#f0cf70] to-[#c4972a] hover:brightness-110 text-stone-950 font-extrabold text-xs shadow-md flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-50"
+          >
+            {downloading ? (
+              <span>Generando tarjeta VIP...</span>
+            ) : downloadSuccess ? (
+              <>
+                <Check className="w-4 h-4" />
+                <span>¡Tarjeta Guardada en tu Galería!</span>
+              </>
+            ) : (
+              <>
+                <Download className="w-4 h-4" />
+                <span>Descargar Tarjeta Kass Gold VIP</span>
+              </>
+            )}
+          </button>
         </div>
 
         <button

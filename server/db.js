@@ -92,6 +92,15 @@ export function initDB() {
       redeemed_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY (customer_id) REFERENCES customers(id)
     );
+
+    CREATE TABLE IF NOT EXISTS promotions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      title TEXT NOT NULL,
+      message TEXT NOT NULL,
+      image_url TEXT DEFAULT '',
+      active INTEGER DEFAULT 1,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
   `);
 
   // Migraciones automáticas por si las columnas no existen
@@ -240,23 +249,25 @@ export function updateBusinessSettings(data) {
     WHERE id = 1
   `);
 
+  const n = (v) => (v === undefined ? null : v);
+
   stmt.run(
-    data.name, data.slogan, data.logo_url, data.phone, data.whatsapp,
-    data.instagram, data.facebook, data.tiktok, data.address, data.primary_color, data.secondary_color,
-    data.card_theme, data.card_icon,
-    data.sticker_type, data.sticker_emoji, data.sticker_image_url,
-    data.sticker_color, data.card_bg_color, data.unmarked_stamp_style,
-    data.card_pattern, data.card_border_style,
-    data.card_bg_image, data.card_gradient_angle, data.stamp_shape,
-    data.unmarked_stamp_bg, data.unmarked_stamp_border,
-    data.card_font, data.card_border_glow, data.custom_completion_message,
-    data.banner_url, data.program_name, data.reward_description,
-    data.how_it_works, data.reward_invitations, data.max_invitations_month,
-    data.conditions,
-    data.welcome_title, data.welcome_subtitle, data.welcome_btn_text,
-    data.register_title, data.register_subtitle, data.register_btn_text,
-    data.stamps_target, data.referral_bonus,
-    rewardsJson, data.terms, data.admin_title, data.admin_logo_url
+    n(data.name), n(data.slogan), n(data.logo_url), n(data.phone), n(data.whatsapp),
+    n(data.instagram), n(data.facebook), n(data.tiktok), n(data.address), n(data.primary_color), n(data.secondary_color),
+    n(data.card_theme), n(data.card_icon),
+    n(data.sticker_type), n(data.sticker_emoji), n(data.sticker_image_url),
+    n(data.sticker_color), n(data.card_bg_color), n(data.unmarked_stamp_style),
+    n(data.card_pattern), n(data.card_border_style),
+    n(data.card_bg_image), n(data.card_gradient_angle), n(data.stamp_shape),
+    n(data.unmarked_stamp_bg), n(data.unmarked_stamp_border),
+    n(data.card_font), n(data.card_border_glow), n(data.custom_completion_message),
+    n(data.banner_url), n(data.program_name), n(data.reward_description),
+    n(data.how_it_works), n(data.reward_invitations), n(data.max_invitations_month),
+    n(data.conditions),
+    n(data.welcome_title), n(data.welcome_subtitle), n(data.welcome_btn_text),
+    n(data.register_title), n(data.register_subtitle), n(data.register_btn_text),
+    n(data.stamps_target), n(data.referral_bonus),
+    n(rewardsJson), n(data.terms), n(data.admin_title), n(data.admin_logo_url)
   );
 
   return getBusinessSettings();

@@ -4,7 +4,8 @@ import {
   Home, Users, FileText, QrCode, Settings as SettingsIcon, Plus, Search,
   Sparkles, Gift, Check, LogOut, ArrowLeft, Smartphone, ExternalLink,
   ChevronRight, ToggleLeft, ToggleRight, Star, Upload, Save, Eye,
-  TrendingUp, UserPlus, Award, ArrowUpRight, Clock, Activity, BarChart3
+  TrendingUp, UserPlus, Award, ArrowUpRight, Clock, Activity, BarChart3,
+  Megaphone, Trash2, Image as ImageIcon, Send
 } from 'lucide-react';
 import CashierScanner from './CashierScanner';
 import CustomerManagement from './CustomerManagement';
@@ -12,7 +13,48 @@ import StorePoster from './StorePoster';
 import CustomerCardView from '../CustomerCardView';
 import CustomerRegisterModal from '../CustomerRegisterModal';
 import LoyaltyCard from '../LoyaltyCard';
-import { POPULAR_STICKER_EMOJIS } from '../../utils/themeUtils';
+import { POPULAR_STICKER_EMOJIS, compressImageFile } from '../../utils/themeUtils';
+
+const buildFormDataFromSettings = (s) => ({
+  name: s?.name || 'Kass moda y estilo',
+  slogan: s?.slogan || 'Moda, elegancia y tendencia para ti',
+  logo_url: s?.logo_url || '',
+  banner_url: s?.banner_url || '',
+  phone: s?.phone || '+57 300 000 0000',
+  whatsapp: s?.whatsapp || '+57 300 000 0000',
+  instagram: s?.instagram || '@kassmodayestilo',
+  facebook: s?.facebook || '',
+  tiktok: s?.tiktok || '',
+  address: s?.address || 'Centro Comercial / Calle Principal',
+  primary_color: s?.primary_color || '#121214',
+  secondary_color: s?.secondary_color || '#f59e0b',
+  sticker_color: s?.sticker_color || '#f59e0b',
+  sticker_type: s?.sticker_type || 'check',
+  sticker_emoji: s?.sticker_emoji || '👗',
+  sticker_image_url: s?.sticker_image_url || '',
+  unmarked_stamp_bg: s?.unmarked_stamp_bg || '#09090b',
+  stamp_shape: s?.stamp_shape || 'circle',
+  unmarked_stamp_style: s?.unmarked_stamp_style || 'dashed_star',
+  card_bg_color: s?.card_bg_color || '#121214',
+  card_bg_image: s?.card_bg_image || '',
+  card_border_glow: s?.card_border_glow || 'gold',
+  stamps_target: s?.stamps_target || 10,
+  referral_bonus: s?.referral_bonus || 2,
+  program_name: s?.program_name || 'Lleva un Premio Gratis',
+  reward_description: s?.reward_description || '20% de Descuento en tu próxima prenda',
+  how_it_works: s?.how_it_works || 'Junta 10 sellos y reclama tu premio en tienda',
+  reward_invitations: s?.reward_invitations !== undefined ? s?.reward_invitations : 1,
+  conditions: s?.conditions || 'Por compras mayores a 10.000 pesos en tienda física',
+  welcome_title: s?.welcome_title || 'Bienvenida a Kass moda y estilo',
+  welcome_subtitle: s?.welcome_subtitle || 'Moda de especialidad y tendencia. Descubre prendas exclusivas y acumula beneficios con cada visita.',
+  welcome_btn_text: s?.welcome_btn_text || 'Entrar / Obtener mi tarjeta',
+  register_title: s?.register_title || 'Registra tu Tarjeta en 10 segundos',
+  register_subtitle: s?.register_subtitle || 'Solo ingresa tu nombre y teléfono. Tu tarjeta quedará guardada en tu celular.',
+  register_btn_text: s?.register_btn_text || '¡Listo! Ver mi tarjeta',
+  terms: s?.terms || '',
+  admin_title: s?.admin_title || 'Admin V2 Pro',
+  admin_logo_url: s?.admin_logo_url || ''
+});
 
 export default function AdminDashboard({ settings, onSaveSettings, onLogout }) {
   const [activeMenu, setActiveMenu] = useState('home'); // Iniciar en el Dashboard Glassy V2
@@ -32,46 +74,20 @@ export default function AdminDashboard({ settings, onSaveSettings, onLogout }) {
   };
 
   // Form State
-  const [formData, setFormData] = useState({
-    name: settings?.name || 'Kass moda y estilo',
-    slogan: settings?.slogan || 'Moda, elegancia y tendencia para ti',
-    logo_url: settings?.logo_url || '',
-    banner_url: settings?.banner_url || '',
-    phone: settings?.phone || '+57 300 000 0000',
-    whatsapp: settings?.whatsapp || '+57 300 000 0000',
-    instagram: settings?.instagram || '@kassmodayestilo',
-    facebook: settings?.facebook || '',
-    tiktok: settings?.tiktok || '',
-    address: settings?.address || 'Centro Comercial / Calle Principal',
-    primary_color: settings?.primary_color || '#121214',
-    secondary_color: settings?.secondary_color || '#f59e0b',
-    sticker_color: settings?.sticker_color || '#f59e0b',
-    sticker_type: settings?.sticker_type || 'check',
-    sticker_emoji: settings?.sticker_emoji || '👗',
-    sticker_image_url: settings?.sticker_image_url || '',
-    unmarked_stamp_bg: settings?.unmarked_stamp_bg || '#09090b',
-    stamp_shape: settings?.stamp_shape || 'circle',
-    unmarked_stamp_style: settings?.unmarked_stamp_style || 'dashed_star',
-    card_bg_color: settings?.card_bg_color || '#121214',
-    card_bg_image: settings?.card_bg_image || '',
-    card_border_glow: settings?.card_border_glow || 'gold',
-    stamps_target: settings?.stamps_target || 10,
-    referral_bonus: settings?.referral_bonus || 2,
-    program_name: settings?.program_name || 'Lleva un Premio Gratis',
-    reward_description: settings?.reward_description || '20% de Descuento en tu próxima prenda',
-    how_it_works: settings?.how_it_works || 'Junta 10 sellos y reclama tu premio en tienda',
-    reward_invitations: settings?.reward_invitations !== undefined ? settings?.reward_invitations : 1,
-    conditions: settings?.conditions || 'Por compras mayores a 10.000 pesos en tienda física',
-    welcome_title: settings?.welcome_title || 'Bienvenida a Kass moda y estilo',
-    welcome_subtitle: settings?.welcome_subtitle || 'Moda de especialidad y tendencia. Descubre prendas exclusivas y acumula beneficios con cada visita.',
-    welcome_btn_text: settings?.welcome_btn_text || 'Entrar / Obtener mi tarjeta',
-    register_title: settings?.register_title || 'Registra tu Tarjeta en 10 segundos',
-    register_subtitle: settings?.register_subtitle || 'Solo ingresa tu nombre y teléfono. Tu tarjeta quedará guardada en tu celular.',
-    register_btn_text: settings?.register_btn_text || '¡Listo! Ver mi tarjeta',
-    terms: settings?.terms || '',
-    admin_title: settings?.admin_title || 'Admin V2 Pro',
-    admin_logo_url: settings?.admin_logo_url || ''
-  });
+  const [formData, setFormData] = useState(() => buildFormDataFromSettings(settings));
+
+  // Promociones State
+  const [promos, setPromos] = useState([]);
+  const [promoForm, setPromoForm] = useState({ title: '', message: '', image_url: '' });
+  const [promoSaving, setPromoSaving] = useState(false);
+  const [promoStatus, setPromoStatus] = useState({ msg: '', err: '' });
+
+  // Sincronizar formData cuando settings cargue o se actualice desde el servidor
+  useEffect(() => {
+    if (settings) {
+      setFormData(buildFormDataFromSettings(settings));
+    }
+  }, [settings]);
 
   // Cargar estadísticas
   const loadStats = () => {
@@ -106,8 +122,16 @@ export default function AdminDashboard({ settings, onSaveSettings, onLogout }) {
     }
   };
 
+  const loadPromos = () => {
+    fetch('/api/promotions')
+      .then(res => res.ok ? res.json() : [])
+      .then(data => setPromos(Array.isArray(data) ? data : []))
+      .catch(console.error);
+  };
+
   useEffect(() => {
     loadStats();
+    loadPromos();
   }, [activeMenu]);
 
   // Guardar cambios ("Publicar cambios")
@@ -128,14 +152,70 @@ export default function AdminDashboard({ settings, onSaveSettings, onLogout }) {
     }
   };
 
-  const handleFileUpload = (e, field) => {
+  const handleFileUpload = async (e, field) => {
     const file = e.target.files?.[0];
-    if (file) {
+    if (!file) return;
+    try {
+      const maxWidth = ['logo_url', 'admin_logo_url', 'sticker_image_url'].includes(field) ? 450 : 900;
+      const compressed = await compressImageFile(file, maxWidth, 0.82);
+      setFormData(prev => ({ ...prev, [field]: compressed }));
+    } catch (err) {
+      console.error('Error al comprimir imagen:', err);
       const reader = new FileReader();
       reader.onloadend = () => {
         setFormData(prev => ({ ...prev, [field]: reader.result }));
       };
       reader.readAsDataURL(file);
+    }
+  };
+
+  const handlePromoImageUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const compressed = await compressImageFile(file, 900, 0.82);
+      setPromoForm(prev => ({ ...prev, image_url: compressed }));
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const handleCreatePromo = async (e) => {
+    e.preventDefault();
+    if (!promoForm.title.trim() || !promoForm.message.trim()) return;
+    setPromoSaving(true);
+    setPromoStatus({ msg: '', err: '' });
+    try {
+      const res = await fetch('/api/promotions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify(promoForm)
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'No se pudo publicar la promoción');
+      setPromoForm({ title: '', message: '', image_url: '' });
+      setPromoStatus({ msg: '¡Promoción publicada! Todas tus clientas la verán al abrir su tarjeta.', err: '' });
+      loadPromos();
+      setTimeout(() => setPromoStatus({ msg: '', err: '' }), 4000);
+    } catch (err) {
+      setPromoStatus({ msg: '', err: err.message });
+    } finally {
+      setPromoSaving(false);
+    }
+  };
+
+  const handleDeletePromo = async (id) => {
+    try {
+      const res = await fetch(`/api/promotions/${id}`, {
+        method: 'DELETE',
+        credentials: 'include'
+      });
+      if (res.ok) {
+        setPromos(prev => prev.filter(p => p.id !== id));
+      }
+    } catch (err) {
+      console.error(err);
     }
   };
 
@@ -200,7 +280,8 @@ export default function AdminDashboard({ settings, onSaveSettings, onLogout }) {
                   { id: 'home', label: 'Métricas & Ritmo', icon: BarChart3, color: 'text-amber-300', badge: null },
                   { id: 'customers', label: 'Clientes', icon: Users, color: 'text-cyan-300', badge: stats?.totalCustomers },
                   { id: 'mypage', label: 'Mi página & Tarjeta', icon: FileText, color: 'text-purple-300', badge: null },
-                  { id: 'poster', label: 'QR de unión', icon: QrCode, color: 'text-emerald-300', badge: null }
+                  { id: 'poster', label: 'QR de unión', icon: QrCode, color: 'text-emerald-300', badge: null },
+                  { id: 'promos', label: 'Promociones', icon: Megaphone, color: 'text-pink-300', badge: promos.length || null }
                 ].map(item => {
                   const Icon = item.icon;
                   const isActive = activeMenu === item.id;
@@ -1566,6 +1647,157 @@ export default function AdminDashboard({ settings, onSaveSettings, onLogout }) {
             <StorePoster settings={formData} />
           </div>
         )}
+
+        {/* ================= SECCIÓN PROMOCIONES Y NOTIFICACIONES ================= */}
+        {activeMenu === 'promos' && (
+          <div className="p-4 sm:p-6 max-w-4xl mx-auto w-full space-y-6">
+            <div className="glass-panel rounded-3xl p-5 sm:p-6 text-white space-y-5">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-pink-500/20 border border-pink-400/30 flex items-center justify-center text-pink-300">
+                  <Megaphone className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="text-base sm:text-lg font-bold">Publicar Promoción / Aviso</h2>
+                  <p className="text-xs text-white/65">
+                    Llega como aviso destacado y notificación a todas las clientas que tengan su tarjeta.
+                  </p>
+                </div>
+              </div>
+
+              {promoStatus.err && (
+                <div className="p-3 rounded-2xl bg-rose-500/20 border border-rose-400/30 text-rose-200 text-xs">
+                  {promoStatus.err}
+                </div>
+              )}
+              {promoStatus.msg && (
+                <div className="p-3 rounded-2xl bg-emerald-500/20 border border-emerald-400/30 text-emerald-200 text-xs font-semibold">
+                  {promoStatus.msg}
+                </div>
+              )}
+
+              <form onSubmit={handleCreatePromo} className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <div className="space-y-3">
+                  <div>
+                    <label className="text-xs font-semibold text-white/80 block mb-1">Título de la Promoción</label>
+                    <input
+                      type="text"
+                      required
+                      value={promoForm.title}
+                      onChange={e => setPromoForm(p => ({ ...p, title: e.target.value }))}
+                      placeholder="Ej. ¡2x1 en Blusas este Fin de Semana!"
+                      className="w-full bg-white/10 border border-white/20 rounded-xl py-2.5 px-3.5 text-xs text-white placeholder-white/40 focus:outline-none focus:border-pink-400"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-white/80 block mb-1">Mensaje para tus clientas</label>
+                    <textarea
+                      rows={4}
+                      required
+                      value={promoForm.message}
+                      onChange={e => setPromoForm(p => ({ ...p, message: e.target.value }))}
+                      placeholder="Ej. Muestra tu tarjeta Kass Gold VIP en tienda y recibe doble sello o 20% OFF en nueva colección..."
+                      className="w-full bg-white/10 border border-white/20 rounded-xl py-2.5 px-3.5 text-xs text-white placeholder-white/40 focus:outline-none focus:border-pink-400 resize-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-white/80 block mb-1.5">Imagen de la Promoción (Opcional)</label>
+                    <div className="flex items-center gap-2">
+                      <label className="cursor-pointer inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-xs font-bold transition-colors">
+                        <ImageIcon className="w-4 h-4 text-pink-300" />
+                        <span>{promoForm.image_url ? 'Cambiar imagen' : 'Subir imagen'}</span>
+                        <input type="file" accept="image/*" onChange={handlePromoImageUpload} className="hidden" />
+                      </label>
+                      {promoForm.image_url && (
+                        <button
+                          type="button"
+                          onClick={() => setPromoForm(p => ({ ...p, image_url: '' }))}
+                          className="text-xs text-rose-300 hover:underline"
+                        >
+                          Quitar
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={promoSaving}
+                    className="w-full py-3 rounded-2xl bg-gradient-to-r from-pink-500 via-purple-600 to-cyan-500 hover:opacity-95 text-white font-bold text-xs shadow-lg flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-50"
+                  >
+                    <Send className="w-4 h-4" />
+                    <span>{promoSaving ? 'Publicando...' : 'Publicar y Notificar a Clientas'}</span>
+                  </button>
+                </div>
+
+                {/* Vista previa en vivo de la notificación */}
+                <div className="rounded-2xl bg-black/35 border border-white/10 p-4 flex flex-col justify-between space-y-3">
+                  <span className="text-[10px] uppercase tracking-wider font-bold text-pink-300">
+                    Vista previa en tarjeta del cliente
+                  </span>
+                  <div className="rounded-2xl bg-gradient-to-br from-zinc-900 to-black border border-amber-400/30 overflow-hidden shadow-xl">
+                    {promoForm.image_url && (
+                      <img src={promoForm.image_url} alt="Preview promo" className="w-full h-36 object-cover" />
+                    )}
+                    <div className="p-3.5 space-y-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className="px-2 py-0.5 rounded-full bg-pink-500/20 text-pink-300 text-[10px] font-bold">
+                          PROMO VIP
+                        </span>
+                      </div>
+                      <h4 className="font-bold text-sm text-white">
+                        {promoForm.title || 'Título de tu promoción'}
+                      </h4>
+                      <p className="text-xs text-zinc-300 leading-relaxed">
+                        {promoForm.message || 'Aquí aparecerá el mensaje promocional que recibirán tus clientas al instante.'}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </form>
+            </div>
+
+            {/* Lista de promociones activas */}
+            <div className="glass-panel rounded-3xl p-5 sm:p-6 text-white space-y-4">
+              <h3 className="font-bold text-sm flex items-center justify-between">
+                <span>Promociones Activas ({promos.length})</span>
+              </h3>
+              {promos.length === 0 ? (
+                <p className="text-xs text-white/50 py-4 text-center">
+                  No hay promociones publicadas aún. Crea una arriba para notificar a tus clientas.
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {promos.map(promo => (
+                    <div key={promo.id} className="rounded-2xl bg-white/5 border border-white/10 overflow-hidden flex flex-col">
+                      {promo.image_url && (
+                        <img src={promo.image_url} alt={promo.title} className="w-full h-32 object-cover" />
+                      )}
+                      <div className="p-3.5 flex-1 flex flex-col justify-between gap-2">
+                        <div>
+                          <h4 className="font-bold text-xs text-amber-300">{promo.title}</h4>
+                          <p className="text-[11px] text-white/75 mt-1 line-clamp-3">{promo.message}</p>
+                        </div>
+                        <div className="flex items-center justify-between pt-2 border-t border-white/10">
+                          <span className="text-[10px] text-white/40">
+                            {promo.created_at ? new Date(promo.created_at).toLocaleDateString() : 'Activa'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleDeletePromo(promo.id)}
+                            className="inline-flex items-center gap-1 text-[11px] text-rose-300 hover:text-rose-200 font-semibold"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Eliminar</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
             </motion.div>
           </AnimatePresence>
         </main>
@@ -1733,6 +1965,7 @@ export default function AdminDashboard({ settings, onSaveSettings, onLogout }) {
           { id: 'home', label: 'Métricas', icon: BarChart3 },
           { id: 'customers', label: 'Clientes', icon: Users },
           { id: 'mypage', label: 'Mi página', icon: FileText },
+          { id: 'promos', label: 'Promos', icon: Megaphone },
           { id: 'poster', label: 'QR', icon: QrCode },
           { id: 'scanner', label: 'Caja', icon: Plus }
         ].map(item => {

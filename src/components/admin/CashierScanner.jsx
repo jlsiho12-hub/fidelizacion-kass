@@ -12,6 +12,8 @@ export default function CashierScanner({ settings }) {
   const [customer, setCustomer] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [suggestions, setSuggestions] = useState([]);
+  const [loadingSuggestions, setLoadingSuggestions] = useState(false);
   
   // Camera scanner
   const [scanning, setScanning] = useState(false);
@@ -43,6 +45,51 @@ export default function CashierScanner({ settings }) {
       stopCameraScanner();
     };
   }, []);
+
+  // Búsqueda predictiva en tiempo real mientras se escribe nombre, teléfono o código
+  useEffect(() => {
+    if (customer || stampResult) return;
+    const q = searchQuery.trim();
+    if (!q) {
+      setSuggestions([]);
+      setLoadingSuggestions(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      setLoadingSuggestions(true);
+      try {
+        const res = await fetch(`/api/customers?q=${encodeURIComponent(q)}`, {
+          credentials: 'include',
+          signal: controller.signal
+        });
+        if (res.ok) {
+          const data = await res.json();
+          setSuggestions(Array.isArray(data) ? data.slice(0, 8) : []);
+        }
+      } catch (err) {
+        if (err.name !== 'AbortError') {
+          setSuggestions([]);
+        }
+      } finally {
+        setLoadingSuggestions(false);
+      }
+    }, 180);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [searchQuery, customer, stampResult]);
+
+  const handleSelectSuggestion = (selected) => {
+    setCustomer(selected);
+    setSuggestions([]);
+    setSearchQuery('');
+    setError('');
+    setRefDigits(['', '', '', '']);
+  };
 
   const startCameraScanner = async () => {
     try {
@@ -465,10 +512,50 @@ export default function CashierScanner({ settings }) {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleSearchCustomer()}
-              placeholder="Ej. 1937 o 300 123 4567..."
-              className="w-full bg-slate-50 border border-slate-300 rounded-2xl py-3 pl-10 pr-4 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-purple-600 focus:ring-2 focus:ring-purple-200 font-mono transition-all"
+              placeholder="Escribe inicial, nombre, teléfono o código..."
+              className="w-full bg-slate-50 border border-slate-300 rounded-2xl py-3 pl-10 pr-4 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-purple-600 focus:ring-2 focus:ring-purple-200 transition-all"
             />
           </div>
+
+          {/* Lista predictiva en tiempo real */}
+          {searchQuery.trim().length > 0 && (
+            <div className="rounded-2xl border border-slate-200 bg-slate-50/80 overflow-hidden divide-y divide-slate-200/70 max-h-64 overflow-y-auto shadow-inner">
+              {loadingSuggestions && suggestions.length === 0 ? (
+                <div className="px-4 py-3 text-xs text-slate-500 flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-purple-500 animate-ping" />
+                  <span>Buscando coincidencias...</span>
+                </div>
+              ) : suggestions.length > 0 ? (
+                suggestions.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleSelectSuggestion(item)}
+                    className="w-full px-3.5 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-purple-50 active:bg-purple-100 transition-colors"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-8 h-8 rounded-full bg-purple-100 text-purple-700 font-bold text-xs flex items-center justify-center shrink-0">
+                        {(item.name || '?').charAt(0).toUpperCase()}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-slate-900 truncate">{item.name}</p>
+                        <p className="text-[11px] text-slate-500 font-mono truncate">
+                          {item.phone} · Cód: {item.customer_code}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="shrink-0 px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
+                      {item.current_stamps || 0}/{settings?.stamps_target || 10} sellos
+                    </span>
+                  </button>
+                ))
+              ) : (
+                <div className="px-4 py-3 text-xs text-slate-400">
+                  Sin coincidencias para "{searchQuery.trim()}"
+                </div>
+              )}
+            </div>
+          )}
 
           <div className="grid grid-cols-2 gap-2">
             <button

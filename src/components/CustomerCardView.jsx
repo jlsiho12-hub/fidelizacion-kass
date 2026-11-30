@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { 
   Share2, QrCode, Copy, Check, MessageCircle,
   MapPin, Phone, Users, Sparkles, Gift, ChevronDown, ChevronUp,
-  RotateCcw, History, Award, Smartphone, Star
+  RotateCcw, History, Award, Smartphone, Star, Bell, X
 } from 'lucide-react';
 import LoyaltyCard from './LoyaltyCard';
 import WalletPassModal from './WalletPassModal';
@@ -22,9 +22,62 @@ export default function CustomerCardView({
   const [showQrModal, setShowQrModal] = useState(false);
   const [showWalletModal, setShowWalletModal] = useState(false);
   const [openAccordion, setOpenAccordion] = useState(null); // 'how', 'conditions'
+  const [promotions, setPromotions] = useState([]);
+  const [activeToastPromo, setActiveToastPromo] = useState(null);
+  const [notifPermission, setNotifPermission] = useState(() =>
+    typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'
+  );
 
   const origin = window.location.origin;
   const referralLink = `${origin}/?ref=${customer?.customer_code || ''}`;
+
+  useEffect(() => {
+    fetch('/api/promotions')
+      .then(res => res.ok ? res.json() : [])
+      .then(data => {
+        const list = Array.isArray(data) ? data : [];
+        setPromotions(list);
+        if (list.length > 0) {
+          const newest = list[0];
+          const lastSeen = localStorage.getItem('kass_last_seen_promo_id');
+          if (String(newest.id) !== String(lastSeen)) {
+            setActiveToastPromo(newest);
+            if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+              try {
+                new Notification(newest.title, {
+                  body: newest.message,
+                  icon: newest.image_url || '/kass-app-icon.jpg'
+                });
+              } catch (_) {}
+            }
+          }
+        }
+      })
+      .catch(console.error);
+  }, []);
+
+  const dismissToastPromo = () => {
+    if (activeToastPromo) {
+      localStorage.setItem('kass_last_seen_promo_id', String(activeToastPromo.id));
+    }
+    setActiveToastPromo(null);
+  };
+
+  const requestPromoNotifications = async () => {
+    if (typeof Notification === 'undefined') return;
+    try {
+      const perm = await Notification.requestPermission();
+      setNotifPermission(perm);
+      if (perm === 'granted' && promotions.length > 0) {
+        new Notification(promotions[0].title, {
+          body: promotions[0].message,
+          icon: promotions[0].image_url || '/kass-app-icon.jpg'
+        });
+      }
+    } catch (err) {
+      console.error(err);
+    }
+  };
 
   useEffect(() => {
     if (customer?.customer_code) {
@@ -58,7 +111,40 @@ export default function CustomerCardView({
   const defaultBanner = "https://images.unsplash.com/photo-1490481651871-ab68de25d43d?q=80&w=1000&auto=format&fit=crop";
 
   return (
-    <div className="max-w-md mx-auto min-h-screen bg-[#f8f9fa] text-slate-900 pb-20 shadow-xl overflow-hidden font-sans">
+    <div className="max-w-md mx-auto min-h-screen bg-[#f8f9fa] text-slate-900 pb-20 shadow-xl overflow-hidden font-sans relative">
+      {/* NOTIFICACIÓN FLOTANTE DE NUEVA PROMOCIÓN */}
+      {activeToastPromo && (
+        <div className="fixed top-3 left-3 right-3 max-w-md mx-auto z-50 animate-in slide-in-from-top duration-300">
+          <div className="bg-zinc-950 text-white rounded-2xl p-3.5 shadow-2xl border border-amber-400/40 flex items-start gap-3">
+            {activeToastPromo.image_url ? (
+              <img
+                src={activeToastPromo.image_url}
+                alt={activeToastPromo.title}
+                className="w-12 h-12 rounded-xl object-cover shrink-0 border border-white/15"
+              />
+            ) : (
+              <div className="w-10 h-10 rounded-xl bg-amber-400/20 text-amber-300 flex items-center justify-center shrink-0">
+                <Bell className="w-5 h-5" />
+              </div>
+            )}
+            <div className="flex-1 min-w-0">
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-300 block">
+                Nueva Promoción VIP
+              </span>
+              <h4 className="font-bold text-xs text-white truncate">{activeToastPromo.title}</h4>
+              <p className="text-[11px] text-zinc-300 line-clamp-2 mt-0.5">{activeToastPromo.message}</p>
+            </div>
+            <button
+              type="button"
+              onClick={dismissToastPromo}
+              className="text-zinc-400 hover:text-white p-1 shrink-0"
+              aria-label="Cerrar aviso"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
       {/* 1. BANNER DE PORTADA (Estilo Imagen 1) */}
       <div className="relative h-44 sm:h-48 w-full bg-slate-900 overflow-hidden">
         <img 
@@ -126,6 +212,42 @@ export default function CustomerCardView({
           </div>
         </div>
       </div>
+
+      {/* 3.5. PROMOCIONES VIGENTES Y AVISOS */}
+      {promotions.length > 0 && (
+        <div className="px-5 mb-4 space-y-2.5">
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-extrabold uppercase tracking-widest text-pink-600 flex items-center gap-1">
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Promoción Vigente</span>
+            </span>
+            {notifPermission === 'default' && (
+              <button
+                type="button"
+                onClick={requestPromoNotifications}
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-700 hover:text-pink-600 bg-white border border-slate-200 px-2.5 py-1 rounded-full shadow-sm"
+              >
+                <Bell className="w-3 h-3 text-pink-500" />
+                <span>Activar avisos</span>
+              </button>
+            )}
+          </div>
+          {promotions.slice(0, 2).map((promo) => (
+            <div
+              key={promo.id}
+              className="rounded-2xl bg-gradient-to-br from-zinc-900 via-zinc-950 to-black text-white border border-amber-400/30 overflow-hidden shadow-md"
+            >
+              {promo.image_url && (
+                <img src={promo.image_url} alt={promo.title} className="w-full h-36 object-cover" />
+              )}
+              <div className="p-3.5 space-y-1">
+                <h4 className="font-bold text-sm text-amber-300 leading-snug">{promo.title}</h4>
+                <p className="text-xs text-zinc-200 leading-relaxed">{promo.message}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* 4. TARJETA DIGITAL DE SELLOS KASS GOLD VIP */}
       <div className="px-5 mb-5">

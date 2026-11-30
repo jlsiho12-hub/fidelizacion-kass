@@ -743,6 +743,48 @@ app.get('/api/stats', requireAdminAuth, (req, res) => {
   }
 });
 
+// 10. Promociones y Notificaciones para clientas
+app.get('/api/promotions', (req, res) => {
+  try {
+    const rows = db.prepare(`
+      SELECT * FROM promotions
+      WHERE active = 1
+      ORDER BY created_at DESC, id DESC
+      LIMIT 10
+    `).all();
+    res.json(rows);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/promotions', requireAdminAuth, (req, res) => {
+  try {
+    const { title, message, image_url = '' } = req.body;
+    if (!title?.trim() || !message?.trim()) {
+      return res.status(400).json({ error: 'El título y el mensaje de la promoción son obligatorios.' });
+    }
+    const info = db.prepare(`
+      INSERT INTO promotions (title, message, image_url, active)
+      VALUES (?, ?, ?, 1)
+    `).run(title.trim(), message.trim(), image_url || '');
+    const created = db.prepare('SELECT * FROM promotions WHERE id = ?').get(info.lastInsertRowid);
+    res.status(201).json(created);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/promotions/:id', requireAdminAuth, (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    db.prepare('DELETE FROM promotions WHERE id = ?').run(id);
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // Servir frontend en producción si existe la carpeta dist
 const distPath = path.join(__dirname, '..', 'dist');
 app.use(express.static(distPath));
