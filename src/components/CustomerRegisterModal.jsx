@@ -103,17 +103,11 @@ export default function CustomerRegisterModal({
 
       {/* 2. LOGO FLOTANTE & NOMBRE (Imagen 1) */}
       <div className="px-5 relative -mt-12 pb-4">
-        {settings?.logo_url ? (
-          <img 
-            src={settings.logo_url} 
-            alt={settings?.name || 'Logo'} 
-            className="w-20 h-20 rounded-3xl object-cover border-4 border-[#f8f9fa] shadow-xl bg-black mb-3"
-          />
-        ) : (
-          <div className="w-20 h-20 rounded-3xl bg-[#121214] border-4 border-[#f8f9fa] shadow-xl flex items-center justify-center font-serif text-2xl font-black text-amber-300 mb-3">
-            {(settings?.name || 'KM').substring(0, 2).toUpperCase()}
-          </div>
-        )}
+        <img 
+          src={settings?.logo_url || '/kass-app-icon.jpg'} 
+          alt={settings?.name || 'Logo'} 
+          className="w-20 h-20 rounded-3xl object-cover border-4 border-[#f8f9fa] shadow-xl bg-black mb-3"
+        />
 
         <h1 className="font-bold text-2xl text-slate-900 tracking-tight leading-tight">
           {settings?.name || 'Kass moda y estilo'}

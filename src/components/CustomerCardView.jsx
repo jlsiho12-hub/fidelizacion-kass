@@ -81,17 +81,11 @@ export default function CustomerCardView({
       <div className="px-5 relative -mt-12 pb-4">
         <div className="flex items-end justify-between mb-3">
           {/* Logo Circular/Squircle */}
-          {settings?.logo_url ? (
-            <img 
-              src={settings.logo_url} 
-              alt={settings?.name || 'Logo'} 
-              className="w-20 h-20 rounded-3xl object-cover border-4 border-[#f8f9fa] shadow-xl bg-black"
-            />
-          ) : (
-            <div className="w-20 h-20 rounded-3xl bg-[#121214] border-4 border-[#f8f9fa] shadow-xl flex items-center justify-center font-serif text-2xl font-black text-amber-300">
-              {(settings?.name || 'KM').substring(0, 2).toUpperCase()}
-            </div>
-          )}
+          <img 
+            src={settings?.logo_url || '/kass-app-icon.jpg'} 
+            alt={settings?.name || 'Logo'} 
+            className="w-20 h-20 rounded-3xl object-cover border-4 border-[#f8f9fa] shadow-xl bg-black"
+          />
 
           {/* Quick wallet/save button */}
           <button
