@@ -3,7 +3,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Users, Search, Plus, Download, Gift, Award, Eye, 
   Sparkles, CheckCircle2, ChevronRight, Phone, Calendar,
-  MessageCircle, ArrowUpRight, Filter, Star, Clock, LayoutGrid, List
+  MessageCircle, ArrowUpRight, Filter, Star, Clock, LayoutGrid, List,
+  Trash2, Pencil, Lock
 } from 'lucide-react';
 
 export default function CustomerManagement({ 
@@ -19,6 +20,60 @@ export default function CustomerManagement({
   const [loading, setLoading] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
   const [selectedCustomerDetails, setSelectedCustomerDetails] = useState(null);
+  const [securityModal, setSecurityModal] = useState(null); // { mode: 'edit' | 'delete', customer }
+  const [editForm, setEditForm] = useState({ name: '', phone: '', current_stamps: 0 });
+  const [adminPinInput, setAdminPinInput] = useState('');
+  const [securityError, setSecurityError] = useState('');
+  const [securityLoading, setSecurityLoading] = useState(false);
+
+  const openSecurityAction = (mode, cust) => {
+    setEditForm({
+      name: cust.name || '',
+      phone: cust.phone || '',
+      current_stamps: cust.current_stamps || 0
+    });
+    setAdminPinInput('');
+    setSecurityError('');
+    setSecurityModal({ mode, customer: cust });
+  };
+
+  const handleConfirmSecurityAction = async (e) => {
+    e.preventDefault();
+    if (!securityModal?.customer || !adminPinInput.trim()) {
+      setSecurityError('Ingresa tu código de ingreso (PIN).');
+      return;
+    }
+    setSecurityLoading(true);
+    setSecurityError('');
+    const targetCust = securityModal.customer;
+    try {
+      const isDelete = securityModal.mode === 'delete';
+      const res = await fetch(`/api/customers/${targetCust.id}`, {
+        method: isDelete ? 'DELETE' : 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify(
+          isDelete
+            ? { pin: adminPinInput.trim() }
+            : { ...editForm, pin: adminPinInput.trim() }
+        )
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'No se pudo completar la acción');
+
+      setSecurityModal(null);
+      if (isDelete) {
+        setSelectedCustomerDetails(null);
+      } else if (data.customer) {
+        setSelectedCustomerDetails(prev => prev ? { ...prev, ...data.customer } : null);
+      }
+      fetchCustomers();
+    } catch (err) {
+      setSecurityError(err.message);
+    } finally {
+      setSecurityLoading(false);
+    }
+  };
 
   // Sincronizar initialFilter y externalSearch si cambian desde el padre
   useEffect(() => {
@@ -648,7 +703,146 @@ export default function CustomerManagement({
               >
                 Marcar Sello para este Cliente
               </button>
+
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => openSecurityAction('edit', selectedCustomerDetails)}
+                  className="py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                  <span>Editar datos</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openSecurityAction('delete', selectedCustomerDetails)}
+                  className="py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Eliminar cliente</span>
+                </button>
+              </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL SEGURIDAD CON CÓDIGO DE INGRESO (EDITAR / ELIMINAR CLIENTE) */}
+      {securityModal && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in">
+          <div className="bg-white rounded-3xl p-6 max-w-sm w-full shadow-2xl border border-slate-200 space-y-4 relative">
+            <button
+              type="button"
+              onClick={() => setSecurityModal(null)}
+              className="absolute top-4 right-4 w-8 h-8 rounded-full bg-slate-100 text-slate-400 hover:text-slate-900 flex items-center justify-center"
+            >
+              ✕
+            </button>
+
+            <div className="flex items-center gap-2.5">
+              <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
+                securityModal.mode === 'delete' ? 'bg-rose-100 text-rose-600' : 'bg-purple-100 text-purple-700'
+              }`}>
+                <Lock className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="font-bold text-base text-slate-900">
+                  {securityModal.mode === 'delete' ? 'Eliminar Cliente' : 'Editar Cliente'}
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  {securityModal.customer.name} · Cód: {securityModal.customer.customer_code}
+                </p>
+              </div>
+            </div>
+
+            {securityError && (
+              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-600 text-xs font-semibold">
+                {securityError}
+              </div>
+            )}
+
+            <form onSubmit={handleConfirmSecurityAction} className="space-y-3">
+              {securityModal.mode === 'edit' ? (
+                <>
+                  <div>
+                    <label className="text-xs font-bold text-slate-700 block mb-1">Nombre Completo</label>
+                    <input
+                      type="text"
+                      required
+                      value={editForm.name}
+                      onChange={e => setEditForm(f => ({ ...f, name: e.target.value }))}
+                      className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-xs text-slate-900 focus:outline-none focus:border-purple-600"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-xs font-bold text-slate-700 block mb-1">Teléfono</label>
+                      <input
+                        type="tel"
+                        required
+                        value={editForm.phone}
+                        onChange={e => setEditForm(f => ({ ...f, phone: e.target.value }))}
+                        className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-xs text-slate-900 focus:outline-none focus:border-purple-600"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs font-bold text-slate-700 block mb-1">Sellos actuales</label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={editForm.current_stamps}
+                        onChange={e => setEditForm(f => ({ ...f, current_stamps: Number(e.target.value) }))}
+                        className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-xs text-slate-900 font-mono focus:outline-none focus:border-purple-600"
+                      />
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-800 leading-relaxed">
+                  Esta acción eliminará permanentemente al cliente y todo su historial de sellos.
+                </div>
+              )}
+
+              <div>
+                <label className="text-xs font-bold text-slate-700 block mb-1">
+                  Código de ingreso (PIN de Administrador) *
+                </label>
+                <input
+                  type="password"
+                  required
+                  autoFocus
+                  value={adminPinInput}
+                  onChange={e => setAdminPinInput(e.target.value)}
+                  placeholder="Ingresa tu PIN para confirmar"
+                  className="w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-xs text-slate-900 focus:outline-none focus:border-purple-600"
+                />
+              </div>
+
+              <div className="flex gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setSecurityModal(null)}
+                  className="flex-1 py-2.5 rounded-xl bg-slate-100 text-slate-600 text-xs font-bold"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={securityLoading}
+                  className={`flex-1 py-2.5 rounded-xl text-white text-xs font-bold shadow-md disabled:opacity-50 ${
+                    securityModal.mode === 'delete'
+                      ? 'bg-rose-600 hover:bg-rose-700'
+                      : 'bg-[#7c3aed] hover:bg-[#6d28d9]'
+                  }`}
+                >
+                  {securityLoading
+                    ? 'Procesando...'
+                    : securityModal.mode === 'delete'
+                      ? 'Confirmar Eliminación'
+                      : 'Guardar Cambios'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

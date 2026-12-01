@@ -66,7 +66,31 @@ export default function AdminDashboard({ settings, onSaveSettings, onLogout }) {
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [showPinModal, setShowPinModal] = useState(false);
   const [showAdminConfigModal, setShowAdminConfigModal] = useState(false);
+  const [showAdminInstallModal, setShowAdminInstallModal] = useState(false);
+  const [deferredAdminPrompt, setDeferredAdminPrompt] = useState(null);
+  const [installTab, setInstallTab] = useState(() =>
+    /iPad|iPhone|iPod/.test(navigator.userAgent) ? 'ios' : 'android'
+  );
   const [pinForm, setPinForm] = useState({ currentPin: '', newPin: '', msg: '', err: '' });
+
+  useEffect(() => {
+    const handler = (e) => {
+      e.preventDefault();
+      setDeferredAdminPrompt(e);
+    };
+    window.addEventListener('beforeinstallprompt', handler);
+    return () => window.removeEventListener('beforeinstallprompt', handler);
+  }, []);
+
+  const handleInstallAdminApp = async () => {
+    if (!deferredAdminPrompt) return;
+    deferredAdminPrompt.prompt();
+    const { outcome } = await deferredAdminPrompt.userChoice;
+    if (outcome === 'accepted') {
+      setDeferredAdminPrompt(null);
+      setShowAdminInstallModal(false);
+    }
+  };
 
   const navigateToCustomers = (filterKey = 'all') => {
     setCustomerFilter(filterKey);
@@ -363,6 +387,18 @@ export default function AdminDashboard({ settings, onSaveSettings, onLogout }) {
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
               <span>Club Activo</span>
             </span>
+
+            <motion.button
+              whileHover={{ scale: 1.04 }}
+              whileTap={{ scale: 0.95 }}
+              type="button"
+              onClick={() => setShowAdminInstallModal(true)}
+              className="px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 border border-white/20 text-white text-[11px] font-bold flex items-center gap-1.5 transition-colors"
+              title="Instalar Panel Admin en tu celular"
+            >
+              <Smartphone className="w-3.5 h-3.5 text-cyan-300" />
+              <span className="hidden sm:inline">Instalar App</span>
+            </motion.button>
 
             <motion.button
               whileHover={{ scale: 1.04 }}
@@ -1896,6 +1932,74 @@ export default function AdminDashboard({ settings, onSaveSettings, onLogout }) {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL INSTALAR APP ADMIN (PWA iOS y Android) */}
+      {showAdminInstallModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+          <div className="glass-panel rounded-3xl p-6 max-w-sm w-full text-white space-y-4 relative">
+            <button
+              type="button"
+              onClick={() => setShowAdminInstallModal(false)}
+              className="absolute top-4 right-4 text-white/50 hover:text-white text-sm"
+            >
+              ✕
+            </button>
+            <div className="flex items-center gap-3">
+              <img
+                src="/kass-icon-192.png?v=3"
+                alt="Kass Admin"
+                className="w-12 h-12 rounded-2xl object-cover border border-amber-400/40 shadow-lg"
+              />
+              <div>
+                <h3 className="font-bold text-base leading-tight">Instalar Kass Admin</h3>
+                <p className="text-[11px] text-white/65">Acceso directo directo a /admin en tu celular</p>
+              </div>
+            </div>
+
+            {deferredAdminPrompt && (
+              <button
+                type="button"
+                onClick={handleInstallAdminApp}
+                className="w-full py-3 rounded-2xl bg-gradient-to-r from-cyan-500 to-purple-600 text-white font-bold text-xs shadow-lg flex items-center justify-center gap-2"
+              >
+                <Smartphone className="w-4 h-4" />
+                <span>Instalar App Admin Ahora</span>
+              </button>
+            )}
+
+            <div className="grid grid-cols-2 gap-1.5 bg-white/10 p-1 rounded-xl text-xs font-bold">
+              <button
+                type="button"
+                onClick={() => setInstallTab('android')}
+                className={`py-1.5 rounded-lg transition-colors ${installTab === 'android' ? 'bg-white text-slate-950' : 'text-white/70'}`}
+              >
+                Android (Chrome)
+              </button>
+              <button
+                type="button"
+                onClick={() => setInstallTab('ios')}
+                className={`py-1.5 rounded-lg transition-colors ${installTab === 'ios' ? 'bg-white text-slate-950' : 'text-white/70'}`}
+              >
+                iPhone (Safari)
+              </button>
+            </div>
+
+            {installTab === 'android' ? (
+              <ol className="text-xs text-white/80 space-y-2 list-decimal list-inside bg-white/5 p-3.5 rounded-2xl border border-white/10">
+                <li>Abre <strong>/admin</strong> en <strong>Google Chrome</strong>.</li>
+                <li>Toca el menú <strong>⋮</strong> (arriba a la derecha).</li>
+                <li>Elige <strong>"Instalar aplicación"</strong> o <strong>"Añadir a pantalla de inicio"</strong>.</li>
+              </ol>
+            ) : (
+              <ol className="text-xs text-white/80 space-y-2 list-decimal list-inside bg-white/5 p-3.5 rounded-2xl border border-white/10">
+                <li>Abre <strong>/admin</strong> en <strong>Safari</strong> (no dentro de WhatsApp).</li>
+                <li>Toca el botón <strong>Compartir</strong> (cuadro con flecha arriba).</li>
+                <li>Elige <strong>"Agregar a inicio"</strong> y toca <strong>Agregar</strong>.</li>
+              </ol>
+            )}
           </div>
         </div>
       )}

@@ -661,6 +661,66 @@ app.post('/api/customers/:id/redeem', requireAdminAuth, (req, res) => {
   }
 });
 
+// 8b. Editar datos de un cliente (requiere sesión admin + código de ingreso/PIN)
+app.put('/api/customers/:id', requireAdminAuth, (req, res) => {
+  try {
+    const { id } = req.params;
+    const { name, phone, current_stamps, pin } = req.body || {};
+    const settings = getBusinessSettings();
+
+    if (!pin || !verifyStoredPin(String(pin).trim(), settings)) {
+      return res.status(401).json({ error: 'Código de ingreso (PIN) incorrecto.' });
+    }
+
+    const existing = db.prepare('SELECT * FROM customers WHERE id = ?').get(id);
+    if (!existing) {
+      return res.status(404).json({ error: 'Cliente no encontrado.' });
+    }
+
+    const nextName = name !== undefined ? String(name).trim() : existing.name;
+    const nextPhone = phone !== undefined ? String(phone).trim() : existing.phone;
+    const nextStamps = current_stamps !== undefined ? Math.max(0, Number(current_stamps) || 0) : existing.current_stamps;
+
+    if (!nextName || !nextPhone) {
+      return res.status(400).json({ error: 'Nombre y teléfono son obligatorios.' });
+    }
+
+    db.prepare('UPDATE customers SET name = ?, phone = ?, current_stamps = ? WHERE id = ?')
+      .run(nextName, nextPhone, nextStamps, id);
+
+    const updated = db.prepare('SELECT * FROM customers WHERE id = ?').get(id);
+    res.json({ success: true, customer: updated });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 8c. Eliminar cliente permanentemente (requiere sesión admin + código de ingreso/PIN)
+app.delete('/api/customers/:id', requireAdminAuth, (req, res) => {
+  try {
+    const { id } = req.params;
+    const pin = req.body?.pin || req.headers['x-admin-pin'];
+    const settings = getBusinessSettings();
+
+    if (!pin || !verifyStoredPin(String(pin).trim(), settings)) {
+      return res.status(401).json({ error: 'Código de ingreso (PIN) incorrecto.' });
+    }
+
+    const existing = db.prepare('SELECT * FROM customers WHERE id = ?').get(id);
+    if (!existing) {
+      return res.status(404).json({ error: 'Cliente no encontrado.' });
+    }
+
+    db.prepare('DELETE FROM stamp_history WHERE customer_id = ?').run(id);
+    db.prepare('DELETE FROM reward_redemptions WHERE customer_id = ?').run(id);
+    db.prepare('DELETE FROM customers WHERE id = ?').run(id);
+
+    res.json({ success: true, message: `Cliente ${existing.name} eliminado.` });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // 9. Estadísticas generales para el panel (Admin protegido)
 app.get('/api/stats', requireAdminAuth, (req, res) => {
   try {

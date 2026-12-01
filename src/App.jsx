@@ -38,6 +38,11 @@ export default function App() {
       // El panel administrativo solo existe en la ruta dedicada /admin
       if (pathname.startsWith('/admin')) {
         setIsAdminView(true);
+        document.title = 'Kass Admin PRO - Panel de Control';
+        const manifestLink = document.querySelector('link[rel="manifest"]');
+        if (manifestLink) manifestLink.setAttribute('href', '/admin-manifest.json');
+        const appleTitle = document.querySelector('meta[name="apple-mobile-web-app-title"]');
+        if (appleTitle) appleTitle.setAttribute('content', 'Kass Admin');
         try {
           const authRes = await fetch('/api/admin/session', { credentials: 'include' });
           setIsAdminAuthenticated(authRes.ok);
