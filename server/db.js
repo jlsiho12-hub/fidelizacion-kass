@@ -1,37 +1,126 @@
-import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
-import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// En Vercel, el sistema de archivos raíz es de solo lectura.
-// Se usa /tmp/fidelizacion.db para permitir lecturas y escrituras sin errores.
+const tursoUrl = (process.env.TURSO_DATABASE_URL || '').trim();
+const tursoAuthToken = (process.env.TURSO_AUTH_TOKEN || '').trim();
+const useTurso = Boolean(tursoUrl);
 const isVercel = Boolean(process.env.VERCEL);
-let dbPath;
 
-if (isVercel) {
-  dbPath = path.join('/tmp', 'fidelizacion.db');
-  if (!fs.existsSync(dbPath)) {
-    const bundledDb = path.join(__dirname, 'fidelizacion.db');
-    if (fs.existsSync(bundledDb)) {
-      try {
-        fs.copyFileSync(bundledDb, dbPath);
-      } catch (e) {
-        console.error('Error al copiar base de datos inicial a /tmp:', e);
-      }
-    }
-  }
-} else {
-  dbPath = path.join(__dirname, 'fidelizacion.db');
+let tursoClient = null;
+let localDb = null;
+let initPromise = null;
+
+function sanitizeParams(params = []) {
+  return params.map((v) => (v === undefined ? null : v));
 }
 
-export const db = new DatabaseSync(dbPath);
+async function getDriver() {
+  if (useTurso) {
+    if (!tursoClient) {
+      const { createClient } = await import('@libsql/client/web');
+      tursoClient = createClient({
+        url: tursoUrl,
+        authToken: tursoAuthToken || undefined
+      });
+    }
+    return { type: 'turso', client: tursoClient };
+  }
 
-// Inicializar tablas
-export function initDB() {
-  db.exec(`
+  if (!localDb) {
+    const { DatabaseSync } = await import('node:sqlite');
+    const dbPath = isVercel
+      ? path.join('/tmp', 'fidelizacion.db')
+      : path.join(__dirname, 'fidelizacion.db');
+
+    localDb = new DatabaseSync(dbPath);
+    if (!isVercel) {
+      localDb.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+    } else {
+      localDb.exec('PRAGMA foreign_keys = ON;');
+    }
+  }
+  return { type: 'sqlite', client: localDb };
+}
+
+export async function dbGet(sql, params = []) {
+  const args = sanitizeParams(params);
+  const driver = await getDriver();
+  if (driver.type === 'turso') {
+    const res = await driver.client.execute({ sql, args });
+    return res.rows[0] ? { ...res.rows[0] } : undefined;
+  }
+  const row = driver.client.prepare(sql).get(...args);
+  return row ? { ...row } : undefined;
+}
+
+export async function dbAll(sql, params = []) {
+  const args = sanitizeParams(params);
+  const driver = await getDriver();
+  if (driver.type === 'turso') {
+    const res = await driver.client.execute({ sql, args });
+    return res.rows.map((r) => ({ ...r }));
+  }
+  return driver.client.prepare(sql).all(...args).map((r) => ({ ...r }));
+}
+
+export async function dbRun(sql, params = []) {
+  const args = sanitizeParams(params);
+  const driver = await getDriver();
+  if (driver.type === 'turso') {
+    const res = await driver.client.execute({ sql, args });
+    return {
+      lastInsertRowid: Number(res.lastInsertRowid || 0),
+      changes: Number(res.rowsAffected ?? 0)
+    };
+  }
+  const info = driver.client.prepare(sql).run(...args);
+  return {
+    lastInsertRowid: Number(info.lastInsertRowid || 0),
+    changes: Number(info.changes ?? 0)
+  };
+}
+
+export async function dbExec(sql) {
+  const driver = await getDriver();
+  if (driver.type === 'turso') {
+    await driver.client.executeMultiple(sql);
+    return;
+  }
+  driver.client.exec(sql);
+}
+
+export function getDatabaseHealth() {
+  if (useTurso) {
+    return {
+      persistent: true,
+      provider: 'turso',
+      label: 'Turso Cloud (Persistente)',
+      warning: null
+    };
+  }
+  if (!isVercel) {
+    return {
+      persistent: true,
+      provider: 'local-sqlite',
+      label: 'SQLite Local (Archivo)',
+      warning: null
+    };
+  }
+  return {
+    persistent: false,
+    provider: 'vercel-ephemeral-tmp',
+    label: 'Temporal Vercel (/tmp)',
+    warning:
+      'Base de datos en modo temporal (/tmp). Configura TURSO_DATABASE_URL y TURSO_AUTH_TOKEN en Vercel para que los clientes y cambios nunca se borren.'
+  };
+}
+
+// Inicializar tablas, índices y migraciones
+export async function initDB() {
+  await dbExec(`
     CREATE TABLE IF NOT EXISTS business_settings (
       id INTEGER PRIMARY KEY,
       name TEXT NOT NULL,
@@ -101,68 +190,80 @@ export function initDB() {
       active INTEGER DEFAULT 1,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
+
+    CREATE INDEX IF NOT EXISTS idx_customers_code ON customers(customer_code);
+    CREATE INDEX IF NOT EXISTS idx_customers_phone ON customers(phone);
+    CREATE INDEX IF NOT EXISTS idx_stamp_history_cust ON stamp_history(customer_id);
+    CREATE INDEX IF NOT EXISTS idx_redemptions_cust ON reward_redemptions(customer_id);
+    CREATE INDEX IF NOT EXISTS idx_promotions_active ON promotions(active, created_at);
   `);
 
-  // Migraciones automáticas por si las columnas no existen
+  // Migraciones automáticas con comillas simples estrictas para compatibilidad SQLite/libSQL
   const columnsToAdd = [
-    { name: 'sticker_type', type: 'TEXT DEFAULT "emoji"' },
-    { name: 'sticker_emoji', type: 'TEXT DEFAULT "👗"' },
-    { name: 'sticker_image_url', type: 'TEXT DEFAULT ""' },
-    { name: 'sticker_color', type: 'TEXT DEFAULT "#db2777"' },
-    { name: 'card_bg_color', type: 'TEXT DEFAULT "#121214"' },
-    { name: 'unmarked_stamp_style', type: 'TEXT DEFAULT "dashed_star"' },
-    { name: 'card_pattern', type: 'TEXT DEFAULT "silk"' },
-    { name: 'card_border_style', type: 'TEXT DEFAULT "gold"' },
-    { name: 'card_bg_image', type: 'TEXT DEFAULT ""' },
+    { name: 'sticker_type', type: "TEXT DEFAULT 'emoji'" },
+    { name: 'sticker_emoji', type: "TEXT DEFAULT '👗'" },
+    { name: 'sticker_image_url', type: "TEXT DEFAULT ''" },
+    { name: 'sticker_color', type: "TEXT DEFAULT '#db2777'" },
+    { name: 'card_bg_color', type: "TEXT DEFAULT '#121214'" },
+    { name: 'unmarked_stamp_style', type: "TEXT DEFAULT 'dashed_star'" },
+    { name: 'card_pattern', type: "TEXT DEFAULT 'silk'" },
+    { name: 'card_border_style', type: "TEXT DEFAULT 'gold'" },
+    { name: 'card_bg_image', type: "TEXT DEFAULT ''" },
     { name: 'card_gradient_angle', type: 'INTEGER DEFAULT 145' },
-    { name: 'stamp_shape', type: 'TEXT DEFAULT "rounded"' },
-    { name: 'unmarked_stamp_bg', type: 'TEXT DEFAULT "rgba(0,0,0,0.4)"' },
-    { name: 'unmarked_stamp_border', type: 'TEXT DEFAULT "rgba(255,255,255,0.15)"' },
-    { name: 'card_font', type: 'TEXT DEFAULT "serif"' },
-    { name: 'card_border_glow', type: 'TEXT DEFAULT "gold"' },
-    { name: 'custom_completion_message', type: 'TEXT DEFAULT ""' },
-    { name: 'banner_url', type: 'TEXT DEFAULT ""' },
-    { name: 'program_name', type: 'TEXT DEFAULT "Programa de Fidelización"' },
-    { name: 'reward_description', type: 'TEXT DEFAULT "20% de Descuento o Regalo Especial"' },
-    { name: 'how_it_works', type: 'TEXT DEFAULT "Acumula 10 sellos y reclama tu premio en tienda"' },
+    { name: 'stamp_shape', type: "TEXT DEFAULT 'rounded'" },
+    { name: 'unmarked_stamp_bg', type: "TEXT DEFAULT 'rgba(0,0,0,0.4)'" },
+    { name: 'unmarked_stamp_border', type: "TEXT DEFAULT 'rgba(255,255,255,0.15)'" },
+    { name: 'card_font', type: "TEXT DEFAULT 'serif'" },
+    { name: 'card_border_glow', type: "TEXT DEFAULT 'gold'" },
+    { name: 'custom_completion_message', type: "TEXT DEFAULT ''" },
+    { name: 'banner_url', type: "TEXT DEFAULT ''" },
+    { name: 'program_name', type: "TEXT DEFAULT 'Programa de Fidelización'" },
+    { name: 'reward_description', type: "TEXT DEFAULT '20% de Descuento o Regalo Especial'" },
+    { name: 'how_it_works', type: "TEXT DEFAULT 'Acumula 10 sellos y reclama tu premio en tienda'" },
     { name: 'reward_invitations', type: 'INTEGER DEFAULT 1' },
     { name: 'max_invitations_month', type: 'INTEGER DEFAULT 5' },
-    { name: 'conditions', type: 'TEXT DEFAULT "Válido en todas tus compras en tienda física"' },
-    { name: 'welcome_title', type: 'TEXT DEFAULT "Bienvenida a Kass moda y estilo"' },
-    { name: 'welcome_subtitle', type: 'TEXT DEFAULT "Moda de especialidad y tendencia. Descubre prendas exclusivas y acumula beneficios con cada visita."' },
-    { name: 'welcome_btn_text', type: 'TEXT DEFAULT "Entrar / Obtener mi tarjeta"' },
-    { name: 'register_title', type: 'TEXT DEFAULT "Registra tu Tarjeta en 10 segundos"' },
-    { name: 'register_subtitle', type: 'TEXT DEFAULT "Solo ingresa tu nombre y teléfono. Tu tarjeta quedará guardada en tu celular."' },
-    { name: 'register_btn_text', type: 'TEXT DEFAULT "¡Listo! Ver mi tarjeta"' },
-    { name: 'pin_hash', type: 'TEXT DEFAULT ""' },
-    { name: 'auth_secret', type: 'TEXT DEFAULT ""' },
-    { name: 'facebook', type: 'TEXT DEFAULT ""' },
-    { name: 'tiktok', type: 'TEXT DEFAULT ""' },
-    { name: 'admin_title', type: 'TEXT DEFAULT "Admin V2 Pro"' },
-    { name: 'admin_logo_url', type: 'TEXT DEFAULT ""' }
+    { name: 'conditions', type: "TEXT DEFAULT 'Válido en todas tus compras en tienda física'" },
+    { name: 'welcome_title', type: "TEXT DEFAULT 'Bienvenida a Kass moda y estilo'" },
+    { name: 'welcome_subtitle', type: "TEXT DEFAULT 'Moda de especialidad y tendencia. Descubre prendas exclusivas y acumula beneficios con cada visita.'" },
+    { name: 'welcome_btn_text', type: "TEXT DEFAULT 'Entrar / Obtener mi tarjeta'" },
+    { name: 'register_title', type: "TEXT DEFAULT 'Registra tu Tarjeta en 10 segundos'" },
+    { name: 'register_subtitle', type: "TEXT DEFAULT 'Solo ingresa tu nombre y teléfono. Tu tarjeta quedará guardada en tu celular.'" },
+    { name: 'register_btn_text', type: "TEXT DEFAULT '¡Listo! Ver mi tarjeta'" },
+    { name: 'pin_hash', type: "TEXT DEFAULT ''" },
+    { name: 'auth_secret', type: "TEXT DEFAULT ''" },
+    { name: 'facebook', type: "TEXT DEFAULT ''" },
+    { name: 'tiktok', type: "TEXT DEFAULT ''" },
+    { name: 'admin_title', type: "TEXT DEFAULT 'Admin V2 Pro'" },
+    { name: 'admin_logo_url', type: "TEXT DEFAULT ''" }
   ];
 
   for (const col of columnsToAdd) {
     try {
-      db.exec(`ALTER TABLE business_settings ADD COLUMN ${col.name} ${col.type}`);
+      await dbRun(`ALTER TABLE business_settings ADD COLUMN ${col.name} ${col.type}`);
     } catch {
       // Ignorar si la columna ya existe
     }
   }
 
-  // Insertar configuración inicial de Casmoda y estilo si no existe
-  const checkSettings = db.prepare('SELECT id FROM business_settings WHERE id = 1').get();
+  // Insertar configuración inicial de Kass moda y estilo si no existe
+  const checkSettings = await dbGet('SELECT id FROM business_settings WHERE id = 1');
   if (!checkSettings) {
     const defaultRewards = JSON.stringify([
-      "20% de Descuento en tu próxima prenda",
-      "Bono de $30.000 para tu compra",
-      "Accesorio o Prenda de Regalo seleccionada",
-      "Regalo Especial de Temporada Kass Moda"
+      '20% de Descuento en tu próxima prenda',
+      'Bono de $30.000 para tu compra',
+      'Accesorio o Prenda de Regalo seleccionada',
+      'Regalo Especial de Temporada Kass Moda'
     ]);
 
-    const defaultTerms = "1. Presenta tu tarjeta digital o código QR antes de pagar.\n2. Recibes 1 sello por cada compra registrada.\n3. Al compartir tu enlace o código con amigas/os, ambos reciben 2 sellos de regalo cuando realicen su primera compra.\n4. Al completar 10 sellos puedes elegir tu recompensa en tienda.\n5. Las recompensas no son acumulables con otras promociones.";
+    const defaultTerms =
+      '1. Presenta tu tarjeta digital o código QR antes de pagar.\n' +
+      '2. Recibes 1 sello por cada compra registrada.\n' +
+      '3. Al compartir tu enlace o código con amigas/os, ambos reciben 2 sellos de regalo cuando realicen su primera compra.\n' +
+      '4. Al completar 10 sellos puedes elegir tu recompensa en tienda.\n' +
+      '5. Las recompensas no son acumulables con otras promociones.';
 
-    const insertInitial = db.prepare(`
+    await dbRun(
+      `
       INSERT INTO business_settings (
         id, name, slogan, logo_url, phone, whatsapp, instagram, address,
         primary_color, secondary_color, card_theme, card_icon,
@@ -170,17 +271,28 @@ export function initDB() {
       ) VALUES (
         1, 'Kass moda y estilo', 'Moda, elegancia y tendencia para ti',
         '', '+57 300 000 0000', '+57 300 000 0000', '@kassmodayestilo', 'Centro Comercial / Calle Principal',
-        '#831843', '#ec4899', 'elegance-rose', 'gem',
+        '#121214', '#f59e0b', 'elegance-rose', 'gem',
         10, 2, ?, ?, '1234'
       )
-    `);
-    insertInitial.run(defaultRewards, defaultTerms);
+    `,
+      [defaultRewards, defaultTerms]
+    );
   }
 }
 
-// Helpers para consultar settings
-export function getBusinessSettings() {
-  const row = db.prepare('SELECT * FROM business_settings WHERE id = 1').get();
+export function ensureDBReady() {
+  if (!initPromise) {
+    initPromise = initDB().catch((err) => {
+      initPromise = null;
+      throw err;
+    });
+  }
+  return initPromise;
+}
+
+// Helpers para consultar y actualizar settings
+export async function getBusinessSettings() {
+  const row = await dbGet('SELECT * FROM business_settings WHERE id = 1');
   if (row && row.rewards_list) {
     try {
       row.rewards_list = JSON.parse(row.rewards_list);
@@ -191,12 +303,15 @@ export function getBusinessSettings() {
   return row;
 }
 
-export function updateBusinessSettings(data) {
-  const rewardsJson = Array.isArray(data.rewards_list) 
-    ? JSON.stringify(data.rewards_list) 
+export async function updateBusinessSettings(data) {
+  const rewardsJson = Array.isArray(data.rewards_list)
+    ? JSON.stringify(data.rewards_list)
     : data.rewards_list;
 
-  const stmt = db.prepare(`
+  const n = (v) => (v === undefined ? null : v);
+
+  await dbRun(
+    `
     UPDATE business_settings SET
       name = COALESCE(?, name),
       slogan = COALESCE(?, slogan),
@@ -247,27 +362,25 @@ export function updateBusinessSettings(data) {
       admin_title = COALESCE(?, admin_title),
       admin_logo_url = COALESCE(?, admin_logo_url)
     WHERE id = 1
-  `);
-
-  const n = (v) => (v === undefined ? null : v);
-
-  stmt.run(
-    n(data.name), n(data.slogan), n(data.logo_url), n(data.phone), n(data.whatsapp),
-    n(data.instagram), n(data.facebook), n(data.tiktok), n(data.address), n(data.primary_color), n(data.secondary_color),
-    n(data.card_theme), n(data.card_icon),
-    n(data.sticker_type), n(data.sticker_emoji), n(data.sticker_image_url),
-    n(data.sticker_color), n(data.card_bg_color), n(data.unmarked_stamp_style),
-    n(data.card_pattern), n(data.card_border_style),
-    n(data.card_bg_image), n(data.card_gradient_angle), n(data.stamp_shape),
-    n(data.unmarked_stamp_bg), n(data.unmarked_stamp_border),
-    n(data.card_font), n(data.card_border_glow), n(data.custom_completion_message),
-    n(data.banner_url), n(data.program_name), n(data.reward_description),
-    n(data.how_it_works), n(data.reward_invitations), n(data.max_invitations_month),
-    n(data.conditions),
-    n(data.welcome_title), n(data.welcome_subtitle), n(data.welcome_btn_text),
-    n(data.register_title), n(data.register_subtitle), n(data.register_btn_text),
-    n(data.stamps_target), n(data.referral_bonus),
-    n(rewardsJson), n(data.terms), n(data.admin_title), n(data.admin_logo_url)
+  `,
+    [
+      n(data.name), n(data.slogan), n(data.logo_url), n(data.phone), n(data.whatsapp),
+      n(data.instagram), n(data.facebook), n(data.tiktok), n(data.address), n(data.primary_color), n(data.secondary_color),
+      n(data.card_theme), n(data.card_icon),
+      n(data.sticker_type), n(data.sticker_emoji), n(data.sticker_image_url),
+      n(data.sticker_color), n(data.card_bg_color), n(data.unmarked_stamp_style),
+      n(data.card_pattern), n(data.card_border_style),
+      n(data.card_bg_image), n(data.card_gradient_angle), n(data.stamp_shape),
+      n(data.unmarked_stamp_bg), n(data.unmarked_stamp_border),
+      n(data.card_font), n(data.card_border_glow), n(data.custom_completion_message),
+      n(data.banner_url), n(data.program_name), n(data.reward_description),
+      n(data.how_it_works), n(data.reward_invitations), n(data.max_invitations_month),
+      n(data.conditions),
+      n(data.welcome_title), n(data.welcome_subtitle), n(data.welcome_btn_text),
+      n(data.register_title), n(data.register_subtitle), n(data.register_btn_text),
+      n(data.stamps_target), n(data.referral_bonus),
+      n(rewardsJson), n(data.terms), n(data.admin_title), n(data.admin_logo_url)
+    ]
   );
 
   return getBusinessSettings();

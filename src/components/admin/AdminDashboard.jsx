@@ -5,7 +5,7 @@ import {
   Sparkles, Gift, Check, LogOut, ArrowLeft, Smartphone, ExternalLink,
   ChevronRight, ToggleLeft, ToggleRight, Star, Upload, Save, Eye,
   TrendingUp, UserPlus, Award, ArrowUpRight, Clock, Activity, BarChart3,
-  Megaphone, Trash2, Image as ImageIcon, Send
+  Megaphone, Trash2, Image as ImageIcon, Send, Database, AlertTriangle, Download
 } from 'lucide-react';
 import CashierScanner from './CashierScanner';
 import CustomerManagement from './CustomerManagement';
@@ -62,6 +62,8 @@ export default function AdminDashboard({ settings, onSaveSettings, onLogout }) {
   const [customerFilter, setCustomerFilter] = useState('all');
   const [topSearch, setTopSearch] = useState('');
   const [stats, setStats] = useState(null);
+  const [dbStatus, setDbStatus] = useState(null);
+  const [downloadingBackup, setDownloadingBackup] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [showPinModal, setShowPinModal] = useState(false);
@@ -153,9 +155,38 @@ export default function AdminDashboard({ settings, onSaveSettings, onLogout }) {
       .catch(console.error);
   };
 
+  const loadDbStatus = () => {
+    fetch('/api/admin/db-status', { credentials: 'include' })
+      .then(res => (res.ok ? res.json() : null))
+      .then(data => { if (data) setDbStatus(data); })
+      .catch(console.error);
+  };
+
+  const handleDownloadBackup = async () => {
+    setDownloadingBackup(true);
+    try {
+      const res = await fetch('/api/admin/backup', { credentials: 'include' });
+      if (!res.ok) throw new Error('No se pudo generar el respaldo');
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `kass-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      alert('Error al descargar respaldo: ' + err.message);
+    } finally {
+      setDownloadingBackup(false);
+    }
+  };
+
   useEffect(() => {
     loadStats();
     loadPromos();
+    loadDbStatus();
   }, [activeMenu]);
 
   // Guardar cambios ("Publicar cambios")
@@ -383,6 +414,16 @@ export default function AdminDashboard({ settings, onSaveSettings, onLogout }) {
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
+            {dbStatus?.persistent && (
+              <span
+                className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-[11px] font-bold"
+                title={dbStatus.label}
+              >
+                <Database className="w-3 h-3" />
+                <span>{dbStatus.provider === 'turso' ? 'BD Nube Segura' : 'BD Local'}</span>
+              </span>
+            )}
+
             <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-[11px] font-bold">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
               <span>Club Activo</span>
@@ -411,6 +452,30 @@ export default function AdminDashboard({ settings, onSaveSettings, onLogout }) {
             </motion.button>
           </div>
         </header>
+
+        {/* ALERTA DE PERSISTENCIA SI CORRE EN /tmp TEMPORAL DE VERCEL */}
+        {dbStatus && !dbStatus.persistent && (
+          <div className="mx-3 mt-2.5 px-4 py-2.5 rounded-2xl bg-amber-500/20 border border-amber-400/50 text-amber-100 text-xs flex items-center justify-between gap-3 shadow-lg">
+            <div className="flex items-start sm:items-center gap-2.5">
+              <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0 mt-0.5 sm:mt-0" />
+              <span>
+                <strong>Alerta:</strong> Base de datos en modo temporal (/tmp). Los clientes y cambios pueden perderse al reiniciar Vercel. Configura{' '}
+                <code className="bg-black/40 px-1 py-0.5 rounded text-amber-200">TURSO_DATABASE_URL</code> y{' '}
+                <code className="bg-black/40 px-1 py-0.5 rounded text-amber-200">TURSO_AUTH_TOKEN</code> en Vercel (ver guía en{' '}
+                <code className="bg-black/40 px-1 py-0.5 rounded text-amber-200">BITACORA_DESPLIEGUE_NUEVOS_NEGOCIOS.txt</code>).
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={handleDownloadBackup}
+              disabled={downloadingBackup}
+              className="shrink-0 px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-stone-950 font-bold text-[11px] flex items-center gap-1.5"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>{downloadingBackup ? 'Descargando...' : 'Respaldo JSON'}</span>
+            </button>
+          </div>
+        )}
 
         {/* ÁREA PRINCIPAL CON TRANSICIONES ANIMADAS */}
         <main className="flex-1 flex overflow-y-auto">
@@ -1910,6 +1975,27 @@ export default function AdminDashboard({ settings, onSaveSettings, onLogout }) {
                   placeholder="Ej. Panel Gerencial"
                   className="w-full bg-white/10 border border-white/20 rounded-xl py-2 px-3 text-xs text-white focus:outline-none focus:border-cyan-400"
                 />
+              </div>
+
+              <div className="p-3 rounded-2xl bg-white/5 border border-white/15 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <span className="text-[10px] uppercase tracking-wider font-bold text-white/50 block">
+                    Respaldo de Base de Datos
+                  </span>
+                  <span className="text-xs font-semibold text-emerald-300 flex items-center gap-1.5 truncate">
+                    <Database className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{dbStatus?.label || 'Cargando estado...'}</span>
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleDownloadBackup}
+                  disabled={downloadingBackup}
+                  className="shrink-0 px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                >
+                  <Download className="w-3.5 h-3.5 text-cyan-300" />
+                  <span>{downloadingBackup ? 'Generando...' : 'Descargar Respaldo JSON'}</span>
+                </button>
               </div>
 
               <div className="flex items-center gap-2 pt-2">

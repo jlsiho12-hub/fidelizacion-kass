@@ -1,0 +1,142 @@
+================================================================================
+BITÁCORA TÉCNICA Y GUÍA MAESTRA DE DESPLIEGUE PARA NUEVOS NEGOCIOS
+Proyecto base: Tarjeta de Fidelización Digital & Admin PRO (Kass moda y estilo)
+================================================================================
+
+--------------------------------------------------------------------------------
+SECCIÓN 1: DIAGNÓSTICO DE LO OCURRIDO EN KASS MODA (POR QUÉ SE BORRARON CLIENTES)
+--------------------------------------------------------------------------------
+1. Causa raíz exacta de los clientes perdidos del sábado:
+   - En Vercel (plan Serverless), el sistema de archivos del proyecto es de SOLO
+     LECTURA. Antes de esta actualización, `server/db.js` guardaba la base de
+     datos en `/tmp/fidelizacion.db`.
+   - En Vercel, la carpeta `/tmp` es EFÍMERA (temporal): cada vez que se sube un
+     cambio nuevo (redeploy) o el servidor entra en reposo por inactividad, Vercel
+     destruye el contenedor junto con `/tmp/fidelizacion.db` y vuelve a arrancar
+     desde cero.
+   - Adicionalmente, `server/seedData.js` se ejecutaba automáticamente cuando la
+     tabla `customers` tenía menos de 5 registros, re-inyectando clientes ficticios
+     (Valentina, Camila, etc.) cada vez que `/tmp` se reiniciaba.
+
+2. Solución definitiva implementada en el código:
+   - `server/db.js` ahora soporta **Turso Cloud (libSQL)** mediante
+     `@libsql/client/web` cuando existen `TURSO_DATABASE_URL` y
+     `TURSO_AUTH_TOKEN`, manteniendo SQLite local para desarrollo en tu PC.
+   - Se desactivó la re-siembra automática de clientes ficticios (`SEED_DEMO_DATA`
+     ahora es opcional y por defecto `false`).
+   - Se agregaron endpoints de diagnóstico y respaldo:
+     * `GET /api/admin/db-status` -> muestra si la BD es persistente o temporal.
+     * `GET /api/admin/backup` -> descarga un respaldo completo `.json` en 1 clic.
+     * `POST /api/admin/restore` -> restaura un `.json` validando PIN admin.
+   - El panel `/admin` ahora muestra una ALERTA visible si Vercel sigue corriendo
+     en `/tmp` temporal, o un indicador verde **BD Nube Segura** cuando Turso
+     está conectado.
+
+--------------------------------------------------------------------------------
+SECCIÓN 2: GUÍA PASO A PASO PARA BLINDAR LA BASE DE DATOS CON TURSO (GRATIS)
+--------------------------------------------------------------------------------
+El plan gratuito de Turso (turso.tech) ofrece base de datos SQLite en la nube
+compatible 100% con este sistema y con almacenamiento permanente.
+
+Paso 1 — Crear cuenta y base de datos en Turso:
+  1. Entra a https://turso.tech/ e inicia sesión (puedes usar tu cuenta de GitHub).
+  2. Crea una base de datos nueva (ej. `kass-fidelizacion` o `<nombre-negocio>`).
+     Elige una región cercana (ej. Miami o Virginia US East, igual que Vercel).
+  3. Copia la **Database URL** (empieza por `libsql://...turso.io`).
+  4. En la misma pantalla de la base de datos, genera un **Auth Token**
+     (Create Token -> Read & Write, sin expiración o larga duración) y cópialo.
+
+Paso 2 — Configurar las variables en Vercel:
+  1. Entra a https://vercel.com -> tu proyecto -> **Settings** -> **Environment Variables**.
+  2. Agrega estas 4 variables (marca Production, Preview y Development):
+     - `TURSO_DATABASE_URL` = `libsql://tu-url-de-turso.turso.io`
+     - `TURSO_AUTH_TOKEN`   = `eyJhbGci...tu_token_completo`
+     - `AUTH_SECRET`        = una frase larga aleatoria de +32 caracteres
+     - `SEED_DEMO_DATA`     = `false`
+  3. Ve a **Deployments**, abre los tres puntos (`...`) del último despliegue y
+     haz clic en **Redeploy** para que Vercel tome las nuevas variables.
+
+Paso 3 — Verificación obligatoria en `/admin`:
+  1. Abre `https://<tu-dominio>.vercel.app/admin` e inicia sesión con tu PIN.
+  2. Confirma que desapareció el banner amarillo/naranja de `/tmp` y que arriba
+     aparece la insignia verde **BD Nube Segura**.
+  3. Desde el ícono de engranaje (Configuración del Panel), haz clic en
+     **Descargar Respaldo JSON** para guardar una copia de seguridad local.
+
+--------------------------------------------------------------------------------
+SECCIÓN 3: BITÁCORA DE ERRORES RESUELTOS (PARA NO REPETIRLOS EN NUEVOS NEGOCIOS)
+--------------------------------------------------------------------------------
+1. [CRÍTICO] Base de datos en `/tmp` de Vercel:
+   - Síntoma: Clientes reales, portadas, logos o promociones desaparecen horas o
+     días después tras un deploy o suspensión del servidor.
+   - Solución: Conectar SIEMPRE `TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN` antes
+     de entregar el QR al público. Nunca lanzar un negocio en modo `/tmp`.
+
+2. [CRÍTICO] Comillas dobles dentro de consultas SQLite/libSQL (`HTTP 500`):
+   - Síntoma: Error `no such column: " "` en `node:sqlite` y `libSQL` estricto al
+     buscar teléfonos o ejecutar `ALTER TABLE ... DEFAULT "..."`.
+   - Solución: Usar SIEMPRE comillas simples `' '` para literales de texto en SQL
+     (ej. `REPLACE(phone, ' ', '')`, `DEFAULT 'emoji'`). Nunca comillas dobles.
+
+3. [CRÍTICO] Parámetros `undefined` al actualizar configuración:
+   - Síntoma: `TypeError: Provided value cannot be bound to SQLite parameter` al
+     guardar personalización desde el panel.
+   - Solución: Normalizar todos los campos con `(v === undefined ? null : v)` en
+     `updateBusinessSettings()` y sincronizar `formData` con `useEffect` al cargar.
+
+4. [IMPORTANTE] Imágenes pesadas en Base64 bloqueadas por Vercel (`413 Payload Too Large`):
+   - Síntoma: Logos, portadas o fondos de tarjeta no se guardan al subir fotos
+     tomadas directo desde cámara de celular (5MB - 12MB).
+   - Solución: Comprimir SIEMPRE imágenes en el navegador con `compressImageFile()`
+     en `src/utils/themeUtils.js` antes de enviarlas al API.
+
+5. [IMPORTANTE] Caché persistente de iconos PWA en celulares:
+   - Síntoma: Al instalar la app web en iOS o Android sigue saliendo un icono viejo.
+   - Solución: Generar PNGs reales de `192x192` y `512x512` (`public/...png`),
+     versionar la URL con `?v=3` en `manifest.json`, `admin-manifest.json` e
+     `index.html`, y borrar el acceso directo viejo del teléfono antes de reinstalar.
+
+6. [SEGURIDAD] Separación `/` (Cliente) vs `/admin` (Dueño) + PIN en borrado:
+   - Síntoma: Clientas podían ver botones administrativos o cualquier persona con
+     el panel abierto podía borrar clientes reales por accidente.
+   - Solución: Aislar `/admin` con sesión HMAC `HttpOnly`, crear manifiesto PWA
+     propio `/admin-manifest.json` y exigir el Código de Ingreso (PIN) en
+     `PUT /api/customers/:id` y `DELETE /api/customers/:id`.
+
+7. [DATOS] Clientes ficticios (`seedData.js`) reapareciendo en producción:
+   - Síntoma: Borrar clientes de prueba no servía porque al reiniciar se creaban
+     nuevamente 8 clientes demo.
+   - Solución: Dejar `seedDemoDataIfNeeded()` bloqueado salvo que
+     `SEED_DEMO_DATA=true`.
+
+--------------------------------------------------------------------------------
+SECCIÓN 4: CHECKLIST MAESTRO PARA LANZAR UN NUEVO NEGOCIO EN 15 MINUTOS
+--------------------------------------------------------------------------------
+[ ] 1. Clonar o duplicar este repositorio para el nuevo negocio.
+[ ] 2. Reemplazar los 3 iconos en `public/` (`kass-app-icon.jpg`,
+       `kass-icon-192.png`, `kass-icon-512.png` o los equivalentes del cliente) y
+       actualizar `short_name`, `name` y `?v=` en:
+       - `public/manifest.json`
+       - `public/admin-manifest.json`
+       - `index.html`
+       - `src/App.jsx` (título de `/admin`)
+[ ] 3. Crear base de datos nueva e independiente en Turso (`turso.tech`) y generar
+       su `TURSO_DATABASE_URL` y `TURSO_AUTH_TOKEN`.
+[ ] 4. Crear proyecto nuevo en Vercel conectado al repositorio del negocio.
+[ ] 5. Cargar las 4 variables en Vercel (`TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`,
+       `AUTH_SECRET` aleatoria, `SEED_DEMO_DATA=false`) y desplegar.
+[ ] 6. Entrar a `https://<dominio>/admin` con PIN inicial `1234` y CAMBIARLO de
+       inmediato en "Cambiar PIN".
+[ ] 7. Verificar insignia verde **BD Nube Segura** en la barra superior de `/admin`.
+[ ] 8. Personalizar logo, portada, redes sociales, sellos, premios y textos desde
+       "Mi página & Tarjeta" -> "Publicar cambios".
+[ ] 9. Hacer PRUEBA DE FUEGO antes de entregar al cliente:
+       a) Escanear el QR de unión con un celular real y registrar un cliente real.
+       b) Recargar la página en `/admin` y en el celular del cliente (verificar
+          que el diseño personalizado y el cliente siguen intactos).
+       c) Sumar 1 sello desde "Marcar sello" usando búsqueda predictiva.
+       d) Probar eliminar un cliente de prueba con el PIN y descargar un
+          "Respaldo JSON" inicial.
+[ ] 10. Instalar en el celular del dueño la App Admin desde `/admin` ("Instalar App")
+        y verificar que abre directo en `/admin` con el icono oficial.
+================================================================================

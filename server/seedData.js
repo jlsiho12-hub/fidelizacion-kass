@@ -1,7 +1,13 @@
-import { db } from './db.js';
+import { dbGet, dbRun } from './db.js';
 
-export function seedDemoDataIfNeeded() {
-  const count = db.prepare('SELECT count(*) as c FROM customers').get().c;
+export async function seedDemoDataIfNeeded() {
+  // Solo poblar datos demo si se habilita explícitamente (evita re-inyectar clientes falsos en producción)
+  if (process.env.SEED_DEMO_DATA !== 'true') {
+    return;
+  }
+
+  const row = await dbGet('SELECT count(*) as c FROM customers');
+  const count = Number(row?.c || 0);
   if (count >= 5) {
     console.log('Base de datos ya cuenta con clientes suficientes.');
     return;
@@ -17,7 +23,6 @@ export function seedDemoDataIfNeeded() {
     return date.toISOString().replace('T', ' ').substring(0, 19);
   };
 
-  // Clientes con distintos perfiles y códigos de 4 dígitos
   const demoCustomers = [
     {
       code: '1937',
@@ -29,20 +34,18 @@ export function seedDemoDataIfNeeded() {
       cards_completed: 0,
       referred_by: null,
       created_days_ago: 60,
-      // Fiel: visita frecuentemente cada 7-9 días, última visita hace 3 días
-      visits: [55, 47, 40, 31, 22, 12, 3] 
+      visits: [55, 47, 40, 31, 22, 12, 3]
     },
     {
       code: '8821',
       name: 'Camila Restrepo',
       phone: '3124445678',
       email: 'camila.r@outlook.com',
-      current_stamps: 10, // ¡Lista para reclamar!
+      current_stamps: 10,
       total_stamps_earned: 10,
       cards_completed: 0,
       referred_by: '1937',
       created_days_ago: 75,
-      // Fiel: 6 visitas
       visits: [70, 58, 44, 30, 16, 4]
     },
     {
@@ -55,7 +58,6 @@ export function seedDemoDataIfNeeded() {
       cards_completed: 0,
       referred_by: null,
       created_days_ago: 35,
-      // Regular: 3 visitas cada 10 días, última hace 8 días
       visits: [28, 18, 8]
     },
     {
@@ -68,7 +70,6 @@ export function seedDemoDataIfNeeded() {
       cards_completed: 0,
       referred_by: null,
       created_days_ago: 25,
-      // Regular: 2 visitas
       visits: [20, 10]
     },
     {
@@ -81,7 +82,6 @@ export function seedDemoDataIfNeeded() {
       cards_completed: 0,
       referred_by: '1937',
       created_days_ago: 5,
-      // Nueva: 1 visita hace 4 días
       visits: [4]
     },
     {
@@ -94,7 +94,6 @@ export function seedDemoDataIfNeeded() {
       cards_completed: 0,
       referred_by: null,
       created_days_ago: 50,
-      // Atrasada (En riesgo): venía cada 10 días, pero lleva 18 días sin venir
       visits: [38, 28, 18]
     },
     {
@@ -107,7 +106,6 @@ export function seedDemoDataIfNeeded() {
       cards_completed: 0,
       referred_by: null,
       created_days_ago: 120,
-      // Dormida (Inactiva): lleva 72 días sin venir
       visits: [110, 95, 72]
     },
     {
@@ -120,38 +118,51 @@ export function seedDemoDataIfNeeded() {
       cards_completed: 0,
       referred_by: null,
       created_days_ago: 105,
-      // No regresó: 1 sola visita hace 98 días
       visits: [98]
     }
   ];
 
-  // Insertar clientes
   for (const c of demoCustomers) {
-    const existing = db.prepare('SELECT id FROM customers WHERE phone = ? OR customer_code = ?').get(c.phone, c.code);
+    const existing = await dbGet(
+      'SELECT id FROM customers WHERE phone = ? OR customer_code = ?',
+      [c.phone, c.code]
+    );
     let custId = existing?.id;
     if (!existing) {
       const regDate = subDays(now, c.created_days_ago, 11);
-      const info = db.prepare(`
+      const info = await dbRun(
+        `
         INSERT INTO customers (
-          customer_code, name, phone, email, current_stamps, total_stamps_earned, 
+          customer_code, name, phone, email, current_stamps, total_stamps_earned,
           cards_completed, referred_by_code, referral_bonus_applied, created_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(
-        c.code, c.name, c.phone, c.email, c.current_stamps, c.total_stamps_earned,
-        c.cards_completed, c.referred_by, c.referred_by ? 1 : 0, regDate
+      `,
+        [
+          c.code,
+          c.name,
+          c.phone,
+          c.email,
+          c.current_stamps,
+          c.total_stamps_earned,
+          c.cards_completed,
+          c.referred_by,
+          c.referred_by ? 1 : 0,
+          regDate
+        ]
       );
       custId = info.lastInsertRowid;
     }
 
-    // Insertar visitas en historial
     for (const vDays of c.visits) {
-      // Ajustar horas variadas: 11:00, 15:00, 16:00, 17:00 para simular afluencia en boutique
-      const hour = (vDays % 3 === 0) ? 16 : ((vDays % 2 === 0) ? 17 : 14);
+      const hour = vDays % 3 === 0 ? 16 : vDays % 2 === 0 ? 17 : 14;
       const visitDate = subDays(now, vDays, hour);
-      db.prepare(`
+      await dbRun(
+        `
         INSERT INTO stamp_history (customer_id, type, stamps_added, note, purchase_amount, created_at)
         VALUES (?, 'PURCHASE', 1, 'Compra de prenda en boutique', 85000, ?)
-      `).run(custId, visitDate);
+      `,
+        [custId, visitDate]
+      );
     }
   }
 
