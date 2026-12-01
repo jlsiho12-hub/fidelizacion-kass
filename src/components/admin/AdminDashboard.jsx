@@ -420,7 +420,13 @@ export default function AdminDashboard({ settings, onSaveSettings, onLogout }) {
                 title={dbStatus.label}
               >
                 <Database className="w-3 h-3" />
-                <span>{dbStatus.provider === 'turso' ? 'BD Nube Segura' : 'BD Local'}</span>
+                <span>
+                  {dbStatus.provider === 'firebase'
+                    ? 'Firebase Nube'
+                    : dbStatus.provider === 'turso'
+                      ? 'BD Nube Segura'
+                      : 'BD Local'}
+                </span>
               </span>
             )}
 
@@ -460,8 +466,7 @@ export default function AdminDashboard({ settings, onSaveSettings, onLogout }) {
               <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0 mt-0.5 sm:mt-0" />
               <span>
                 <strong>Alerta:</strong> Base de datos en modo temporal (/tmp). Los clientes y cambios pueden perderse al reiniciar Vercel. Configura{' '}
-                <code className="bg-black/40 px-1 py-0.5 rounded text-amber-200">TURSO_DATABASE_URL</code> y{' '}
-                <code className="bg-black/40 px-1 py-0.5 rounded text-amber-200">TURSO_AUTH_TOKEN</code> en Vercel (ver guía en{' '}
+                <code className="bg-black/40 px-1 py-0.5 rounded text-amber-200">FIREBASE_SERVICE_ACCOUNT_JSON</code> en Vercel para activar Firebase Firestore (ver guía en{' '}
                 <code className="bg-black/40 px-1 py-0.5 rounded text-amber-200">BITACORA_DESPLIEGUE_NUEVOS_NEGOCIOS.txt</code>).
               </span>
             </div>

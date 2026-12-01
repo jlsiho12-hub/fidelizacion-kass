@@ -1,0 +1,40 @@
+// ============================================================================
+// Cloud Firestore Security Rules — fidelizacion-kass-vip
+// ============================================================================
+//
+// Architecture & Access Model:
+//   All Firestore collections for this application are accessed EXCLUSIVELY
+//   by our trusted Express backend using the Firebase Admin SDK
+//   (`firebase-admin`) authenticated with server credentials. Admin SDK
+//   operations run with administrative privileges and bypass Security Rules.
+//
+//   No Firebase Client Web or Mobile SDK connects directly to Firestore from
+//   the browser or client devices. All business logic, authentication, PIN
+//   checks, and data validation are enforced by the Express API endpoints.
+//
+// Backend-Managed Collections (Admin SDK only):
+//   - business_settings   : Store branding, theme, loyalty target, and PIN
+//   - counters            : Atomic ID / sequence counters
+//   - customers           : Customer profiles, PII (phone/email), stamp balances
+//   - stamp_history       : Stamp addition & purchase audit log
+//   - reward_redemptions  : Reward claim history
+//   - promotions          : Active and archived promotional campaigns
+//
+// Security Policy:
+//   Explicitly deny all direct client read and write operations across every
+//   collection and subcollection path.
+// ============================================================================
+
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default & universal deny: block all direct client SDK reads and writes
+    // (get, list, create, update, delete) across all documents and subcollections.
+    // All legitimate access is routed through trusted Express endpoints using
+    // the Firebase Admin SDK.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -114,7 +114,7 @@ export function getDatabaseHealth() {
     provider: 'vercel-ephemeral-tmp',
     label: 'Temporal Vercel (/tmp)',
     warning:
-      'Base de datos en modo temporal (/tmp). Configura TURSO_DATABASE_URL y TURSO_AUTH_TOKEN en Vercel para que los clientes y cambios nunca se borren.'
+      'Base de datos en modo temporal (/tmp). Configura FIREBASE_SERVICE_ACCOUNT_JSON en Vercel para activar Firebase Firestore y evitar pérdida de datos.'
   };
 }
 
