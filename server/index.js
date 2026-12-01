@@ -296,7 +296,7 @@ app.get('/api/customers/:codeOrId', (req, res) => {
     }
     if (!customer) {
       // Intentar por teléfono limpio o exacto
-      customer = db.prepare('SELECT * FROM customers WHERE phone = ? OR REPLACE(REPLACE(phone, " ", ""), "-", "") = ?').get(param, cleanParam);
+      customer = db.prepare("SELECT * FROM customers WHERE phone = ? OR REPLACE(REPLACE(phone, ' ', ''), '-', '') = ?").get(param, cleanParam);
     }
 
     if (!customer) {
@@ -360,7 +360,7 @@ app.get('/api/customers/:codeOrId/google-wallet', (req, res) => {
       customer = db.prepare('SELECT * FROM customers WHERE customer_code = ?').get(cleanParam.toUpperCase());
     }
     if (!customer) {
-      customer = db.prepare('SELECT * FROM customers WHERE phone = ? OR REPLACE(REPLACE(phone, " ", ""), "-", "") = ?').get(param, cleanParam);
+      customer = db.prepare("SELECT * FROM customers WHERE phone = ? OR REPLACE(REPLACE(phone, ' ', ''), '-', '') = ?").get(param, cleanParam);
     }
 
     if (!customer) {
