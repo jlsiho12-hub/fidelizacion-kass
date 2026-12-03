@@ -121,7 +121,7 @@ const sqlStore = {
   async updateCustomer(id, fields) {
     const sets = [];
     const params = [];
-    const allowed = ['name', 'phone', 'email', 'current_stamps', 'total_stamps_earned', 'cards_completed', 'referral_bonus_applied'];
+    const allowed = ['name', 'phone', 'email', 'current_stamps', 'total_stamps_earned', 'cards_completed', 'referred_by_code', 'referral_bonus_applied'];
     for (const key of allowed) {
       if (fields[key] !== undefined) {
         sets.push(`${key} = ?`);

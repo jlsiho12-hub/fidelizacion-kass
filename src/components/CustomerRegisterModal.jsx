@@ -154,7 +154,7 @@ export default function CustomerRegisterModal({
             {initialReferralCode && (
               <div className="mb-3 p-3 rounded-2xl bg-gradient-to-r from-pink-500/10 via-purple-500/10 to-amber-500/10 border border-pink-300 text-pink-900 text-xs font-bold flex items-center gap-2 animate-pulse">
                 <Gift className="w-4 h-4 text-pink-600 shrink-0" />
-                <span>¡Invitación especial! Código {initialReferralCode} detectado (+2 sellos de regalo).</span>
+                <span>¡Invitación especial! Código {initialReferralCode} detectado (+{settings?.referral_bonus || 2} sellos al realizar tu primera compra).</span>
               </div>
             )}
 
@@ -298,12 +298,12 @@ export default function CustomerRegisterModal({
                   <span>¿Viene invitado por alguien?</span>
                 </label>
                 <span className="text-[10px] font-black text-pink-700 bg-white px-2 py-0.5 rounded-full border border-pink-200 shadow-xs">
-                  +2 sellos de regalo 🎁
+                  +{settings?.referral_bonus || 2} sellos al comprar 🎁
                 </span>
               </div>
               
               <p className="text-[11px] text-slate-500 leading-tight">
-                Código de quien te invitó (4 dígitos). ¡Ambas recibirán 2 sellos de regalo automáticamente al registrarte!
+                Código de quien te invitó (4 dígitos). ¡Ambas recibirán {settings?.referral_bonus || 2} sellos de regalo cuando realices y pagues tu primera compra en tienda!
               </p>
 
               <div className="pt-1">

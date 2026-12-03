@@ -486,48 +486,55 @@ app.post('/api/customers', async (req, res) => {
       attempts++;
     }
 
-    const initialStamps = validReferralCode && rewardsEnabled ? referralBonus : 0;
-    const bonusApplied = validReferralCode && rewardsEnabled ? 1 : 0;
-
+    // Al registrarse como referido, queda en estado pendiente (referral_bonus_applied = 0)
+    // hasta que administración compruebe el pago real en tienda y active los sellos desde Notificaciones.
     const newCustomer = await store.createCustomer({
       customer_code: newCode,
       name: cleanName,
       phone: cleanPhone,
       email: email?.trim() || null,
       referred_by_code: validReferralCode,
-      referral_bonus_applied: bonusApplied,
-      current_stamps: initialStamps,
-      total_stamps_earned: initialStamps
+      referral_bonus_applied: 0,
+      current_stamps: 0,
+      total_stamps_earned: 0
     });
-
-    if (validReferralCode && rewardsEnabled && referrerCustomer) {
-      await store.addStampHistory({
-        customer_id: newCustomer.id,
-        type: 'REFERRAL_BONUS',
-        stamps_added: referralBonus,
-        note: `¡Bienvenida! +${referralBonus} sellos de regalo por usar el código de ${referrerCustomer.name}.`,
-        purchase_amount: 0
-      });
-
-      await store.updateCustomer(referrerCustomer.id, {
-        current_stamps: Number(referrerCustomer.current_stamps || 0) + referralBonus,
-        total_stamps_earned: Number(referrerCustomer.total_stamps_earned || 0) + referralBonus
-      });
-
-      await store.addStampHistory({
-        customer_id: referrerCustomer.id,
-        type: 'REFERRAL_BONUS',
-        stamps_added: referralBonus,
-        note: `¡Premio por referido! ${cleanName} se registró con tu código en Kass moda y estilo.`,
-        purchase_amount: 0
-      });
-    }
 
     res.status(201).json({
       ...newCustomer,
-      referralBonusAwarded: initialStamps,
+      referralBonusAwarded: 0,
+      referralPendingApproval: Boolean(validReferralCode && rewardsEnabled),
       referrer_name: referrerCustomer?.name || null
     });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 6b. Asociar o corregir código de quien invitó a un cliente (Admin protegido)
+app.post('/api/customers/:id/update-ref', requireAdminAuth, async (req, res) => {
+  try {
+    const customerId = Number(req.params.id);
+    const rawCode = String(req.body?.referred_by_code || '').trim().toUpperCase();
+    const customer = await store.findCustomerById(customerId);
+    if (!customer) {
+      return res.status(404).json({ error: 'Cliente no encontrado' });
+    }
+    if (!rawCode) {
+      return res.status(400).json({ error: 'Código de referido inválido' });
+    }
+    const referrer = await store.findCustomerByCode(rawCode);
+    if (!referrer) {
+      return res.status(404).json({ error: `El código "${rawCode}" no existe.` });
+    }
+    if (Number(referrer.id) === Number(customer.id)) {
+      return res.status(400).json({ error: 'Un cliente no puede referirse a sí mismo.' });
+    }
+
+    const updated = await store.updateCustomer(customer.id, {
+      referred_by_code: referrer.customer_code,
+      referral_bonus_applied: 0
+    });
+    res.json({ success: true, customer: updated, referrer });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -547,76 +554,40 @@ app.post('/api/customers/:id/stamp', requireAdminAuth, async (req, res) => {
     const settings = await store.getBusinessSettings();
     const stampsTarget = settings.stamps_target || 10;
     const referralBonus = settings.referral_bonus || 2;
-
-    let appliedReferralBonus = false;
-    let referrerCustomer = null;
-    let totalAddedToThisCustomer = Number(stamps_to_add);
-
-    if (customer.referred_by_code && customer.referral_bonus_applied === 0) {
-      referrerCustomer = await store.findCustomerByCode(customer.referred_by_code);
-      if (referrerCustomer) {
-        appliedReferralBonus = true;
-        totalAddedToThisCustomer += referralBonus;
-
-        const newReferrerStamps = Number(referrerCustomer.current_stamps || 0) + referralBonus;
-        const newReferrerTotal = Number(referrerCustomer.total_stamps_earned || 0) + referralBonus;
-
-        await store.updateCustomer(referrerCustomer.id, {
-          current_stamps: newReferrerStamps,
-          total_stamps_earned: newReferrerTotal
-        });
-
-        await store.addStampHistory({
-          customer_id: referrerCustomer.id,
-          type: 'REFERRAL_BONUS',
-          stamps_added: referralBonus,
-          note: `¡Premio por referido! ${customer.name} realizó su primera compra en Kass moda y estilo.`,
-          purchase_amount: 0
-        });
-      }
-    }
+    const totalAddedToThisCustomer = Number(stamps_to_add);
 
     const newCurrentStamps = Number(customer.current_stamps || 0) + totalAddedToThisCustomer;
     const newTotalStamps = Number(customer.total_stamps_earned || 0) + totalAddedToThisCustomer;
 
     const updatedCustomer = await store.updateCustomer(customer.id, {
       current_stamps: newCurrentStamps,
-      total_stamps_earned: newTotalStamps,
-      referral_bonus_applied: appliedReferralBonus ? 1 : customer.referral_bonus_applied
+      total_stamps_earned: newTotalStamps
     });
 
     await store.addStampHistory({
       customer_id: customer.id,
-      type: appliedReferralBonus ? 'PURCHASE_WITH_REFERRAL' : 'PURCHASE',
+      type: 'PURCHASE',
       stamps_added: totalAddedToThisCustomer,
-      note: appliedReferralBonus
-        ? `${note} (+1 compra + 2 sellos de regalo por venir referido por ${referrerCustomer?.name})`
-        : note,
+      note,
       purchase_amount: Number(purchase_amount) || 0
     });
 
     const origin = `${req.headers['x-forwarded-proto'] || req.protocol}://${req.get('host')}`;
     await syncCustomerGoogleWallet(updatedCustomer, settings, origin);
-    if (appliedReferralBonus && referrerCustomer) {
-      const freshReferrer = await store.findCustomerById(referrerCustomer.id);
-      if (freshReferrer) {
-        await syncCustomerGoogleWallet(freshReferrer, settings, origin);
-      }
-    }
+
+    const hasPendingReferral =
+      Boolean(updatedCustomer.referred_by_code) &&
+      Number(updatedCustomer.referral_bonus_applied || 0) === 0 &&
+      settings.reward_invitations !== 0;
 
     res.json({
       success: true,
       customer: updatedCustomer,
       stampsAdded: totalAddedToThisCustomer,
-      appliedReferralBonus,
-      referrerAwarded: referrerCustomer
-        ? {
-            id: referrerCustomer.id,
-            name: referrerCustomer.name,
-            code: referrerCustomer.customer_code,
-            stampsGiven: referralBonus
-          }
-        : null,
+      appliedReferralBonus: false,
+      hasPendingReferral,
+      referralBonusAmount: referralBonus,
+      referrerAwarded: null,
       reachedTarget: updatedCustomer.current_stamps >= stampsTarget
     });
   } catch (err) {
@@ -749,6 +720,58 @@ app.delete('/api/customers/:id', requireAdminAuth, async (req, res) => {
   }
 });
 
+function buildPendingReferralsList(allCustomers = [], allHistory = [], settings = {}) {
+  const custByCode = new Map();
+  for (const c of allCustomers) {
+    if (c?.customer_code) {
+      custByCode.set(String(c.customer_code).trim().toUpperCase(), c);
+    }
+  }
+
+  const purchaseCountByCust = new Map();
+  for (const h of allHistory) {
+    if (h.type === 'PURCHASE' || h.type === 'PURCHASE_WITH_REFERRAL') {
+      const cid = Number(h.customer_id);
+      purchaseCountByCust.set(cid, (purchaseCountByCust.get(cid) || 0) + 1);
+    }
+  }
+
+  const bonusAmount = Math.max(1, Number(settings?.referral_bonus || 2));
+  const rewardsEnabled = settings?.reward_invitations !== 0;
+
+  return allCustomers
+    .filter((c) => Boolean(c.referred_by_code) && Number(c.referral_bonus_applied || 0) === 0)
+    .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')) || Number(b.id) - Number(a.id))
+    .map((c) => {
+      const refCode = String(c.referred_by_code || '').trim().toUpperCase();
+      const referrer = custByCode.get(refCode) || null;
+      const purchaseCount = purchaseCountByCust.get(Number(c.id)) || 0;
+      return {
+        id: c.id,
+        customer_code: c.customer_code,
+        name: c.name,
+        phone: c.phone,
+        current_stamps: Number(c.current_stamps || 0),
+        total_stamps_earned: Number(c.total_stamps_earned || 0),
+        purchase_count: purchaseCount,
+        has_purchased: purchaseCount > 0 || Number(c.total_stamps_earned || 0) > 0,
+        referred_by_code: refCode,
+        referrer: referrer
+          ? {
+              id: referrer.id,
+              customer_code: referrer.customer_code,
+              name: referrer.name,
+              phone: referrer.phone,
+              current_stamps: Number(referrer.current_stamps || 0)
+            }
+          : null,
+        bonus_amount: bonusAmount,
+        rewards_enabled: rewardsEnabled,
+        created_at: c.created_at
+      };
+    });
+}
+
 // 9. Estadísticas generales para el panel (Admin protegido)
 app.get('/api/stats', requireAdminAuth, async (req, res) => {
   try {
@@ -765,6 +788,7 @@ app.get('/api/stats', requireAdminAuth, async (req, res) => {
     const totalReferrals = allCustomers.filter(
       (c) => Boolean(c.referred_by_code) && Number(c.referral_bonus_applied) === 1
     ).length;
+    const pendingReferrals = buildPendingReferralsList(allCustomers, allHistory, settings);
 
     const stampsTarget = settings.stamps_target || 10;
     const readyToRedeem = allCustomers.filter((c) => Number(c.current_stamps || 0) >= stampsTarget).length;
@@ -827,6 +851,7 @@ app.get('/api/stats', requireAdminAuth, async (req, res) => {
       totalStampsGiven,
       totalRedemptions,
       totalReferrals,
+      pendingReferralsCount: pendingReferrals.length,
       readyToRedeem,
       retention_metrics: {
         counts,
@@ -837,6 +862,108 @@ app.get('/api/stats', requireAdminAuth, async (req, res) => {
       heatmap_analytics: heatmapAnalytics,
       recentActivity
     });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 9b. Notificaciones de referidos pendientes por verificar compra/pago (Admin protegido)
+app.get('/api/admin/referrals/pending', requireAdminAuth, async (req, res) => {
+  try {
+    const [allCustomers, allHistory, settings] = await Promise.all([
+      store.listCustomers(''),
+      store.getAllStampHistory(),
+      store.getBusinessSettings()
+    ]);
+    const pending = buildPendingReferralsList(allCustomers, allHistory, settings);
+    res.json({ pending, count: pending.length });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 9c. Aprobar referido tras comprobar compra/pago real: activa +N sellos a ambos (Admin protegido)
+app.post('/api/admin/referrals/:id/approve', requireAdminAuth, async (req, res) => {
+  try {
+    const invitedId = Number(req.params.id);
+    const invited = await store.findCustomerById(invitedId);
+    if (!invited) {
+      return res.status(404).json({ error: 'Cliente invitado no encontrado.' });
+    }
+    if (!invited.referred_by_code) {
+      return res.status(400).json({ error: 'Este cliente no tiene código de referido asociado.' });
+    }
+    if (Number(invited.referral_bonus_applied || 0) === 1) {
+      return res.status(409).json({ error: 'Este bono de referido ya fue activado anteriormente.' });
+    }
+
+    const referrer = await store.findCustomerByCode(invited.referred_by_code);
+    if (!referrer) {
+      return res.status(404).json({ error: `No se encontró al invitador con código ${invited.referred_by_code}.` });
+    }
+
+    const settings = await store.getBusinessSettings();
+    const bonus = Math.max(1, Number(req.body?.bonus_stamps || settings?.referral_bonus || 2));
+
+    const updatedInvited = await store.updateCustomer(invited.id, {
+      current_stamps: Number(invited.current_stamps || 0) + bonus,
+      total_stamps_earned: Number(invited.total_stamps_earned || 0) + bonus,
+      referral_bonus_applied: 1
+    });
+
+    const updatedReferrer = await store.updateCustomer(referrer.id, {
+      current_stamps: Number(referrer.current_stamps || 0) + bonus,
+      total_stamps_earned: Number(referrer.total_stamps_earned || 0) + bonus
+    });
+
+    await Promise.all([
+      store.addStampHistory({
+        customer_id: invited.id,
+        type: 'REFERRAL_BONUS',
+        stamps_added: bonus,
+        note: `🎁 Bono de referido activado tras pago verificado (invitado por ${referrer.name}).`,
+        purchase_amount: 0
+      }),
+      store.addStampHistory({
+        customer_id: referrer.id,
+        type: 'REFERRAL_BONUS',
+        stamps_added: bonus,
+        note: `🎁 ¡Premio por referido activado! ${invited.name} confirmó y pagó su compra.`,
+        purchase_amount: 0
+      })
+    ]);
+
+    const origin = `${req.headers['x-forwarded-proto'] || req.protocol}://${req.get('host')}`;
+    await Promise.allSettled([
+      syncCustomerGoogleWallet(updatedInvited, settings, origin),
+      syncCustomerGoogleWallet(updatedReferrer, settings, origin)
+    ]);
+
+    res.json({
+      success: true,
+      bonusAwarded: bonus,
+      invitedCustomer: updatedInvited,
+      referrerCustomer: updatedReferrer
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 9d. Descartar referido pendiente sin acreditar sellos (Admin protegido)
+app.post('/api/admin/referrals/:id/dismiss', requireAdminAuth, async (req, res) => {
+  try {
+    const invitedId = Number(req.params.id);
+    const invited = await store.findCustomerById(invitedId);
+    if (!invited) {
+      return res.status(404).json({ error: 'Cliente no encontrado.' });
+    }
+    if (Number(invited.referral_bonus_applied || 0) === 1) {
+      return res.status(409).json({ error: 'Este referido ya fue activado y no se puede descartar.' });
+    }
+
+    const updated = await store.updateCustomer(invited.id, { referral_bonus_applied: -1 });
+    res.json({ success: true, customer: updated });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

@@ -5,7 +5,8 @@ import {
   Sparkles, Gift, Check, LogOut, ArrowLeft, Smartphone, ExternalLink,
   ChevronRight, ToggleLeft, ToggleRight, Star, Upload, Save, Eye,
   TrendingUp, UserPlus, Award, ArrowUpRight, Clock, Activity, BarChart3,
-  Megaphone, Trash2, Image as ImageIcon, Send, Database, AlertTriangle, Download
+  Megaphone, Trash2, Image as ImageIcon, Send, Database, AlertTriangle, Download,
+  Bell, CheckCircle2, X, ShieldCheck
 } from 'lucide-react';
 import CashierScanner from './CashierScanner';
 import CustomerManagement from './CustomerManagement';
@@ -67,6 +68,10 @@ export default function AdminDashboard({ settings, onSaveSettings, onLogout }) {
   const [downloadingBackup, setDownloadingBackup] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [pendingReferrals, setPendingReferrals] = useState([]);
+  const [showNotifDrawer, setShowNotifDrawer] = useState(false);
+  const [referralActionId, setReferralActionId] = useState(null);
+  const [referralFeedback, setReferralFeedback] = useState({ msg: '', err: '' });
   const [showPinModal, setShowPinModal] = useState(false);
   const [showAdminConfigModal, setShowAdminConfigModal] = useState(false);
   const [showAdminInstallModal, setShowAdminInstallModal] = useState(false);
@@ -163,6 +168,145 @@ export default function AdminDashboard({ settings, onSaveSettings, onLogout }) {
       .catch(console.error);
   };
 
+  const loadPendingReferrals = () => {
+    fetch('/api/admin/referrals/pending', { credentials: 'include' })
+      .then(res => (res.ok ? res.json() : null))
+      .then(data => {
+        if (data && Array.isArray(data.pending)) {
+          setPendingReferrals(data.pending);
+        }
+      })
+      .catch(console.error);
+  };
+
+  const handleApproveReferral = async (item) => {
+    setReferralActionId(item.id);
+    setReferralFeedback({ msg: '', err: '' });
+    try {
+      const res = await fetch(`/api/admin/referrals/${item.id}/approve`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({})
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'No se pudo activar el bono');
+      const bonus = data.bonusAwarded || item.bonus_amount || 2;
+      const refName = data.referrerCustomer?.name || item.referrer?.name || item.referred_by_code;
+      setReferralFeedback({
+        msg: `¡Activado! +${bonus} sellos acreditados a ${item.name} y +${bonus} a ${refName}.`,
+        err: ''
+      });
+      loadPendingReferrals();
+      loadStats();
+    } catch (err) {
+      setReferralFeedback({ msg: '', err: err.message });
+    } finally {
+      setReferralActionId(null);
+    }
+  };
+
+  const handleDismissReferral = async (item) => {
+    setReferralActionId(item.id);
+    setReferralFeedback({ msg: '', err: '' });
+    try {
+      const res = await fetch(`/api/admin/referrals/${item.id}/dismiss`, {
+        method: 'POST',
+        credentials: 'include'
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'No se pudo descartar');
+      setReferralFeedback({ msg: `Referido de ${item.name} descartado sin acreditar sellos.`, err: '' });
+      loadPendingReferrals();
+      loadStats();
+    } catch (err) {
+      setReferralFeedback({ msg: '', err: err.message });
+    } finally {
+      setReferralActionId(null);
+    }
+  };
+
+  const renderPendingReferralsContent = () => (
+    <div className="space-y-3">
+      {referralFeedback.err && (
+        <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+          {referralFeedback.err}
+        </div>
+      )}
+      {referralFeedback.msg && (
+        <div className="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+          <span>{referralFeedback.msg}</span>
+        </div>
+      )}
+      {pendingReferrals.length === 0 ? (
+        <div className="p-6 rounded-2xl bg-slate-50 border border-slate-200 text-center space-y-1.5">
+          <CheckCircle2 className="w-7 h-7 text-emerald-500 mx-auto" />
+          <p className="text-sm font-bold text-slate-800">Todo al día</p>
+          <p className="text-xs text-slate-500">
+            No tienes invitados pendientes por comprobar compra o pago.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-2.5">
+          {pendingReferrals.map((item) => {
+            const busy = referralActionId === item.id;
+            return (
+              <div
+                key={item.id}
+                className="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 text-slate-900"
+              >
+                <div className="space-y-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-bold text-sm text-slate-950 truncate">{item.name}</span>
+                    <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 border border-slate-200">
+                      Cód. {item.customer_code}
+                    </span>
+                    {item.has_purchased ? (
+                      <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
+                        ✅ Compra registrada ({item.purchase_count || 1})
+                      </span>
+                    ) : (
+                      <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
+                        ⏳ Esperando compra en tienda
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-slate-600">
+                    Tel: <span className="font-medium text-slate-800">{item.phone}</span> · Invitado por{' '}
+                    <strong className="text-purple-700">
+                      {item.referrer?.name || 'Cliente'} ({item.referred_by_code})
+                    </strong>
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => handleApproveReferral(item)}
+                    className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition-colors disabled:opacity-50 flex items-center gap-1.5"
+                  >
+                    <ShieldCheck className="w-4 h-4" />
+                    <span>{busy ? 'Activando...' : `Confirmar pago y activar +${item.bonus_amount} sellos`}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => handleDismissReferral(item)}
+                    className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors disabled:opacity-50"
+                  >
+                    Descartar
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+
   const handleDownloadBackup = async () => {
     setDownloadingBackup(true);
     try {
@@ -188,7 +332,18 @@ export default function AdminDashboard({ settings, onSaveSettings, onLogout }) {
     loadStats();
     loadPromos();
     loadDbStatus();
+    loadPendingReferrals();
   }, [activeMenu]);
+
+  useEffect(() => {
+    const refreshNotifications = () => loadPendingReferrals();
+    window.addEventListener('focus', refreshNotifications);
+    const timer = setInterval(refreshNotifications, 25000);
+    return () => {
+      window.removeEventListener('focus', refreshNotifications);
+      clearInterval(timer);
+    };
+  }, []);
 
   // Guardar cambios ("Publicar cambios")
   const handlePublish = async (e) => {
@@ -441,6 +596,30 @@ export default function AdminDashboard({ settings, onSaveSettings, onLogout }) {
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
               <span>Club Activo</span>
             </span>
+
+            <motion.button
+              whileHover={{ scale: 1.04 }}
+              whileTap={{ scale: 0.95 }}
+              type="button"
+              onClick={() => {
+                loadPendingReferrals();
+                setShowNotifDrawer(true);
+              }}
+              className={`relative px-3 py-1.5 rounded-full border text-[11px] font-bold flex items-center gap-1.5 transition-colors ${
+                pendingReferrals.length > 0
+                  ? 'bg-pink-500/25 hover:bg-pink-500/35 border-pink-400/50 text-pink-100'
+                  : 'bg-white/15 hover:bg-white/25 border-white/20 text-white'
+              }`}
+              title="Notificaciones de referidos por confirmar"
+            >
+              <Bell className={`w-3.5 h-3.5 ${pendingReferrals.length > 0 ? 'text-amber-300 animate-bounce' : 'text-white/80'}`} />
+              <span className="hidden md:inline">Notificaciones</span>
+              {pendingReferrals.length > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-pink-500 text-white text-[10px] font-black leading-none shadow-sm">
+                  {pendingReferrals.length}
+                </span>
+              )}
+            </motion.button>
 
             <motion.button
               whileHover={{ scale: 1.04 }}
@@ -1761,27 +1940,66 @@ export default function AdminDashboard({ settings, onSaveSettings, onLogout }) {
               </div>
             </div>
 
-            {/* ================= BLOQUE 3: PROGRAMA DE REFERIDOS ================= */}
-            <div className="bg-gradient-to-br from-[#121214] to-slate-900 text-white p-6 sm:p-7 rounded-3xl shadow-xl border border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-5">
-              <div className="space-y-1.5 max-w-xl">
-                <span className="text-[10px] font-extrabold uppercase tracking-widest text-pink-400 block">
-                  PROGRAMA DE REFERIDOS 2x2
-                </span>
-                <h3 className="font-bold text-lg text-white leading-tight">
-                  Clientes que llegaron por recomendación de amigas
-                </h3>
-                <p className="text-xs text-slate-300 leading-relaxed">
-                  Cada vez que una clienta comparte su código de 4 dígitos y su amiga realiza su primera compra, el sistema otorga 2 sellos de regalo a cada una automáticamente.
-                </p>
-              </div>
-              <div className="text-center sm:text-right shrink-0 bg-white/5 p-4 rounded-2xl border border-white/10">
-                <div className="text-4xl font-black text-amber-300">
-                  {stats.totalReferrals || 0}
+            {/* ================= BLOQUE 3: PROGRAMA DE REFERIDOS & NOTIFICACIONES ================= */}
+            <div className="space-y-4">
+              <div className="bg-gradient-to-br from-[#121214] to-slate-900 text-white p-6 sm:p-7 rounded-3xl shadow-xl border border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-5">
+                <div className="space-y-1.5 max-w-xl">
+                  <span className="text-[10px] font-extrabold uppercase tracking-widest text-pink-400 block">
+                    PROGRAMA DE REFERIDOS 2x2
+                  </span>
+                  <h3 className="font-bold text-lg text-white leading-tight">
+                    Invitados por recomendación y validación de pago
+                  </h3>
+                  <p className="text-xs text-slate-300 leading-relaxed">
+                    Cuando un invitado se registra con código, llega como notificación pendiente. Al comprobar que realmente pagó su compra en tienda, activas +{formData.referral_bonus || 2} sellos para quien invitó y +{formData.referral_bonus || 2} para el invitado.
+                  </p>
                 </div>
-                <span className="text-xs text-slate-300 font-medium block mt-0.5">
-                  referidos exitosos
-                </span>
+                <div className="flex items-center gap-3 shrink-0">
+                  {pendingReferrals.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowNotifDrawer(true)}
+                      className="text-center bg-pink-500/20 hover:bg-pink-500/30 p-4 rounded-2xl border border-pink-400/40 transition-colors"
+                    >
+                      <div className="text-3xl font-black text-pink-300">
+                        {pendingReferrals.length}
+                      </div>
+                      <span className="text-[11px] text-pink-100 font-bold block mt-0.5">
+                        por confirmar
+                      </span>
+                    </button>
+                  )}
+                  <div className="text-center sm:text-right bg-white/5 p-4 rounded-2xl border border-white/10">
+                    <div className="text-4xl font-black text-amber-300">
+                      {stats.totalReferrals || 0}
+                    </div>
+                    <span className="text-xs text-slate-300 font-medium block mt-0.5">
+                      referidos aprobados
+                    </span>
+                  </div>
+                </div>
               </div>
+
+              {(pendingReferrals.length > 0 || referralFeedback.msg || referralFeedback.err) && (
+                <div className="bg-white p-5 sm:p-6 rounded-3xl border border-slate-200 shadow-sm space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-9 h-9 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center">
+                        <Bell className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <h4 className="font-bold text-base text-slate-900 leading-tight">
+                          Notificaciones: Referidos por verificar pago ({pendingReferrals.length})
+                        </h4>
+                        <p className="text-xs text-slate-500">
+                          Comprueba el pago del invitado para acreditar los +{formData.referral_bonus || 2} sellos a ambos.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                  {renderPendingReferralsContent()}
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -1801,7 +2019,13 @@ export default function AdminDashboard({ settings, onSaveSettings, onLogout }) {
         {/* ================= SECCIÓN CAJA / MARCAR SELLO ================= */}
         {activeMenu === 'scanner' && (
           <div className="p-6 max-w-xl mx-auto w-full">
-            <CashierScanner settings={formData} />
+            <CashierScanner
+              settings={formData}
+              onActionSuccess={() => {
+                loadStats();
+                loadPendingReferrals();
+              }}
+            />
           </div>
         )}
 
@@ -2149,6 +2373,38 @@ export default function AdminDashboard({ settings, onSaveSettings, onLogout }) {
                 <li>Elige <strong>"Agregar a inicio"</strong> y toca <strong>Agregar</strong>.</li>
               </ol>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* MODAL CENTRO DE NOTIFICACIONES (REFERIDOS PENDIENTES) */}
+      {showNotifDrawer && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+          <div className="bg-slate-50 rounded-3xl p-5 sm:p-6 max-w-2xl w-full max-h-[85vh] overflow-y-auto text-slate-900 space-y-4 relative shadow-2xl border border-slate-200">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-200 pb-3.5">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-2xl bg-pink-100 text-pink-700 flex items-center justify-center shrink-0">
+                  <Bell className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-base sm:text-lg text-slate-950 leading-tight">
+                    Notificaciones de Referidos
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Verifica que el invitado pagó su compra antes de activar +{formData.referral_bonus || 2} sellos a ambos.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowNotifDrawer(false)}
+                className="p-2 rounded-xl bg-slate-200/80 hover:bg-slate-300 text-slate-700 transition-colors"
+                aria-label="Cerrar notificaciones"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            {renderPendingReferralsContent()}
           </div>
         </div>
       )}

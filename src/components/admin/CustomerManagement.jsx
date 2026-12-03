@@ -467,7 +467,22 @@ export default function CustomerManagement({
                               : `${c.total_stamps_earned} sellos totales`}
                           </span>
                           {c.referred_by_code && (
-                            <span className="text-pink-300 font-bold">👥 Ref: {c.referred_by_code}</span>
+                            <span className="inline-flex items-center gap-1 font-bold">
+                              <span className="text-pink-300">👥 Ref: {c.referred_by_code}</span>
+                              {Number(c.referral_bonus_applied || 0) === 1 ? (
+                                <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[9px] border border-emerald-400/30">
+                                  Activado
+                                </span>
+                              ) : Number(c.referral_bonus_applied || 0) === -1 ? (
+                                <span className="px-1.5 py-0.5 rounded-full bg-white/10 text-white/50 text-[9px] border border-white/15">
+                                  Descartado
+                                </span>
+                              ) : (
+                                <span className="px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[9px] border border-amber-400/35">
+                                  Pendiente pago
+                                </span>
+                              )}
+                            </span>
                           )}
                         </div>
                       </div>

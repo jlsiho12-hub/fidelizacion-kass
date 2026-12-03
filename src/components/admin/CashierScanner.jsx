@@ -7,7 +7,7 @@ import {
 import confetti from 'canvas-confetti';
 import LoyaltyCard from '../LoyaltyCard';
 
-export default function CashierScanner({ settings }) {
+export default function CashierScanner({ settings, onActionSuccess }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [customer, setCustomer] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -190,6 +190,7 @@ export default function CashierScanner({ settings }) {
         await fetch(`/api/customers/${customer.id}/update-ref`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
           body: JSON.stringify({ referred_by_code: typedRefCode })
         });
       } catch (e) {
@@ -226,9 +227,12 @@ export default function CashierScanner({ settings }) {
         customer: data.customer,
         isComplete: isTargetReached,
         appliedReferral: data.appliedReferralBonus,
+        hasPendingReferral: data.hasPendingReferral,
+        referralBonusAmount: data.referralBonusAmount || 2,
         referrerName: data.referrerAwarded?.name
       });
       setCustomer(data.customer);
+      onActionSuccess?.();
     } catch (err) {
       setError(err.message);
     } finally {
@@ -296,6 +300,12 @@ export default function CashierScanner({ settings }) {
           {stampResult.appliedReferral && (
             <div className="mt-2 p-2.5 rounded-xl bg-purple-50 border border-purple-200 text-xs text-purple-900 font-medium">
               🎁 ¡Bono de referidos aplicado! Ambos ganaron 2 sellos de regalo.
+            </div>
+          )}
+
+          {stampResult.hasPendingReferral && (
+            <div className="mt-2 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 font-semibold">
+              🔔 Tiene referido pendiente (+{stampResult.referralBonusAmount} sellos). Si ya pagó su compra, actívalo desde la campana de Notificaciones.
             </div>
           )}
         </div>
@@ -466,7 +476,7 @@ export default function CashierScanner({ settings }) {
 
             {refDigits.join('').length === 4 && (
               <p className="text-[11px] text-purple-700 font-bold text-center">
-                ✨ ¡Código {refDigits.join('')} ingresado! Ambos recibirán 2 sellos extra.
+                🔔 Código {refDigits.join('')} vinculado. Activa los +{settings?.referral_bonus || 2} sellos desde Notificaciones al confirmar el pago.
               </p>
             )}
           </div>
