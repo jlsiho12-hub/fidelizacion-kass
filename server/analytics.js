@@ -1,5 +1,3 @@
-import { db } from './db.js';
-
 export const SEGMENT_CONFIG = {
   new: {
     key: 'new',
