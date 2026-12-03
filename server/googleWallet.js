@@ -99,10 +99,10 @@ function signJwtRs256(header, claims, privateKey) {
   return `${unsignedToken}.${signature}`;
 }
 
-function sanitizeHexColor(color) {
+function sanitizeHexColor(color, fallback = '#121214') {
   return typeof color === 'string' && /^#[0-9a-fA-F]{6}$/.test(color.trim())
     ? color.trim()
-    : '#121214';
+    : fallback;
 }
 
 function buildVisualStampBar(currentStamps, stampsTarget) {
@@ -175,11 +175,16 @@ export function buildLoyaltyClassPayload(issuerId, settings, origin) {
   return payload;
 }
 
-export function buildLoyaltyObjectPayload(issuerId, customer, settings) {
+export function buildLoyaltyObjectPayload(issuerId, customer, settings, origin) {
+  const effectiveOrigin = (origin || 'https://fidelizacion-kass.vercel.app').replace(/\/$/, '');
   const classId = `${issuerId}.kass_moda_loyalty_v1`;
   const objectId = `${issuerId}.customer_${customer.customer_code}_${customer.id}`;
-  const stampsTarget = Number(settings?.stamps_target || 10);
+  const stampsTarget = Math.max(1, Math.min(16, Number(settings?.stamps_target || 10)));
   const currentStamps = Number(customer?.current_stamps || 0);
+  const filledVisual = Math.max(0, Math.min(stampsTarget, currentStamps));
+  const bgClean = sanitizeHexColor(settings?.card_bg_color, '#121214').replace('#', '');
+  const accentClean = sanitizeHexColor(settings?.card_accent_color, '#f59e0b').replace('#', '');
+  const stampsHeroUri = `${effectiveOrigin}/api/wallet-stamps.png?filled=${filledVisual}&target=${stampsTarget}&bg=${bgClean}&accent=${accentClean}&v=1`;
 
   return {
     id: objectId,
@@ -187,6 +192,17 @@ export function buildLoyaltyObjectPayload(issuerId, customer, settings) {
     state: 'ACTIVE',
     accountId: customer.customer_code,
     accountName: customer.name,
+    heroImage: {
+      sourceUri: {
+        uri: stampsHeroUri
+      },
+      contentDescription: {
+        defaultValue: {
+          language: 'es',
+          value: `${currentStamps} de ${stampsTarget} sellos acumulados`
+        }
+      }
+    },
     loyaltyPoints: {
       label: 'Sellos',
       balance: {
@@ -232,7 +248,7 @@ export function createGoogleWalletSaveUrl({ customer, settings, origin }) {
 
   const effectiveOrigin = (origin || 'https://fidelizacion-kass.vercel.app').replace(/\/$/, '');
   const loyaltyClass = buildLoyaltyClassPayload(issuerId, settings, effectiveOrigin);
-  const loyaltyObject = buildLoyaltyObjectPayload(issuerId, customer, settings);
+  const loyaltyObject = buildLoyaltyObjectPayload(issuerId, customer, settings, effectiveOrigin);
 
   const claims = {
     iss: clientEmail,
@@ -350,6 +366,7 @@ export async function syncGoogleWalletClass(settings, origin) {
 function buildLoyaltyObjectPatchBody(objPayload) {
   return {
     accountName: objPayload.accountName,
+    heroImage: objPayload.heroImage,
     loyaltyPoints: objPayload.loyaltyPoints,
     secondaryLoyaltyPoints: objPayload.secondaryLoyaltyPoints,
     textModulesData: objPayload.textModulesData,
@@ -370,7 +387,7 @@ export async function createOrUpdateGoogleWalletSaveUrl({ customer, settings, or
 
   const effectiveOrigin = (origin || 'https://fidelizacion-kass.vercel.app').replace(/\/$/, '');
   const classPayload = buildLoyaltyClassPayload(issuerId, settings, effectiveOrigin);
-  const objPayload = buildLoyaltyObjectPayload(issuerId, customer, settings);
+  const objPayload = buildLoyaltyObjectPayload(issuerId, customer, settings, effectiveOrigin);
 
   try {
     const token = await getGoogleWalletAccessToken();
@@ -482,7 +499,7 @@ export async function syncCustomerGoogleWallet(customer, settings, origin) {
     const token = await getGoogleWalletAccessToken();
     if (!token) return { synced: false, reason: 'no_token' };
 
-    const objPayload = buildLoyaltyObjectPayload(issuerId, customer, settings);
+    const objPayload = buildLoyaltyObjectPayload(issuerId, customer, settings, origin);
     const url = `https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/${encodeURIComponent(objPayload.id)}`;
 
     const res = await fetch(url, {

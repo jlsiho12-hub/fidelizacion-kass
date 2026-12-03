@@ -11,6 +11,7 @@ import {
   syncGoogleWalletClass,
   syncCustomerGoogleWallet
 } from './googleWallet.js';
+import { renderWalletStampsPng } from './walletStampImage.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -186,6 +187,29 @@ app.get('/api/wallet-hero.jpg', async (req, res) => {
     res.setHeader('Content-Type', mime);
     res.setHeader('Cache-Control', 'public, max-age=3600');
     res.send(buf);
+  } catch (err) {
+    res.status(500).end();
+  }
+});
+
+// 1c. Imagen PNG dinámica (1032x336) con los sellitos dorados del cliente para Google Wallet
+app.get('/api/wallet-stamps.png', (req, res) => {
+  try {
+    const rawTarget = Math.max(1, Math.min(16, Math.round(Number(req.query.target) || 10)));
+    const rawFilled = Math.max(0, Math.min(20, Math.round(Number(req.query.filled) || 0)));
+    const bgParam = String(req.query.bg || '121214').replace(/[^0-9a-fA-F]/g, '').slice(0, 6);
+    const accentParam = String(req.query.accent || 'f59e0b').replace(/[^0-9a-fA-F]/g, '').slice(0, 6);
+
+    const png = renderWalletStampsPng({
+      filled: Math.min(rawFilled, rawTarget),
+      target: rawTarget,
+      bgHex: bgParam.length === 6 ? `#${bgParam}` : '#121214',
+      accentHex: accentParam.length === 6 ? `#${accentParam}` : '#f59e0b'
+    });
+
+    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    res.send(png);
   } catch (err) {
     res.status(500).end();
   }
