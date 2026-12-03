@@ -48,7 +48,7 @@ export function createGoogleWalletSaveUrl({ customer, settings, origin }) {
     hexBackgroundColor: settings?.card_bg_color || '#121214',
     programLogo: {
       sourceUri: {
-        uri: 'https://cdn-icons-png.flaticon.com/512/3050/3050253.png'
+        uri: origin ? `${origin}/kass-icon-512.png` : 'https://fidelizacion-kass.vercel.app/kass-icon-512.png'
       },
       contentDescription: {
         defaultValue: {

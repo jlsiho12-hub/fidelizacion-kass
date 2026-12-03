@@ -370,7 +370,7 @@ app.get('/api/customers/:codeOrId/google-wallet', async (req, res) => {
 
     const settings = await store.getBusinessSettings();
     const origin = `${req.headers['x-forwarded-proto'] || req.protocol}://${req.get('host')}`;
-    const saveUrl = createGoogleWalletSaveUrl(customer, settings, origin);
+    const saveUrl = createGoogleWalletSaveUrl({ customer, settings, origin });
     res.json({ configured: true, saveUrl });
   } catch (err) {
     res.status(500).json({ error: err.message });
