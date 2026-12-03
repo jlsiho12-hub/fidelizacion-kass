@@ -347,6 +347,128 @@ export async function syncGoogleWalletClass(settings, origin) {
   }
 }
 
+function buildLoyaltyObjectPatchBody(objPayload) {
+  return {
+    accountName: objPayload.accountName,
+    loyaltyPoints: objPayload.loyaltyPoints,
+    secondaryLoyaltyPoints: objPayload.secondaryLoyaltyPoints,
+    textModulesData: objPayload.textModulesData,
+    barcode: objPayload.barcode,
+    state: 'ACTIVE'
+  };
+}
+
+/**
+ * Asegura la clase y pre-crea/actualiza el objeto en la API REST de Google Wallet
+ * para emitir un JWT ligero que referencia únicamente el objeto pre-creado.
+ */
+export async function createOrUpdateGoogleWalletSaveUrl({ customer, settings, origin }) {
+  const { issuerId, clientEmail, privateKey } = getWalletCredentials();
+  if (!issuerId || !clientEmail || !privateKey) {
+    return { saveUrl: null, objectSynced: false, reason: 'not_configured' };
+  }
+
+  const effectiveOrigin = (origin || 'https://fidelizacion-kass.vercel.app').replace(/\/$/, '');
+  const classPayload = buildLoyaltyClassPayload(issuerId, settings, effectiveOrigin);
+  const objPayload = buildLoyaltyObjectPayload(issuerId, customer, settings);
+
+  try {
+    const token = await getGoogleWalletAccessToken();
+    if (!token) {
+      throw new Error('No se pudo obtener token OAuth de Google Wallet');
+    }
+
+    const classUrl = `https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/${encodeURIComponent(classPayload.id)}`;
+    let classRes = await fetch(classUrl, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(4000)
+    });
+
+    if (classRes.status === 404) {
+      classRes = await fetch('https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(classPayload),
+        signal: AbortSignal.timeout(4000)
+      });
+    }
+
+    if (!classRes.ok) {
+      const errBody = await classRes.text().catch(() => '');
+      throw new Error(`loyaltyClass (${classRes.status}): ${errBody.slice(0, 220)}`);
+    }
+
+    const objectUrl = `https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/${encodeURIComponent(objPayload.id)}`;
+    const existingObjRes = await fetch(objectUrl, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(4000)
+    });
+
+    let upsertRes;
+    if (existingObjRes.status === 404) {
+      upsertRes = await fetch('https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(objPayload),
+        signal: AbortSignal.timeout(4000)
+      });
+    } else if (existingObjRes.ok) {
+      upsertRes = await fetch(objectUrl, {
+        method: 'PATCH',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(buildLoyaltyObjectPatchBody(objPayload)),
+        signal: AbortSignal.timeout(4000)
+      });
+    } else {
+      upsertRes = existingObjRes;
+    }
+
+    if (!upsertRes.ok) {
+      const errBody = await upsertRes.text().catch(() => '');
+      throw new Error(`loyaltyObject (${upsertRes.status}): ${errBody.slice(0, 220)}`);
+    }
+
+    const claims = {
+      iss: clientEmail,
+      aud: 'google',
+      origins: [effectiveOrigin],
+      typ: 'savetowallet',
+      iat: Math.floor(Date.now() / 1000),
+      payload: {
+        loyaltyObjects: [{ id: objPayload.id }]
+      }
+    };
+
+    const jwt = signJwtRs256({ alg: 'RS256', typ: 'JWT' }, claims, privateKey);
+    return {
+      saveUrl: `https://pay.google.com/gp/v/save/${jwt}`,
+      objectSynced: true,
+      objectId: objPayload.id,
+      classId: classPayload.id
+    };
+  } catch (err) {
+    console.warn('createOrUpdateGoogleWalletSaveUrl warning:', err.message);
+    return {
+      saveUrl: createGoogleWalletSaveUrl({ customer, settings, origin }),
+      objectSynced: false,
+      objectId: objPayload.id,
+      classId: classPayload.id,
+      syncError: err.message
+    };
+  }
+}
+
 /**
  * Sincroniza en tiempo real los sellos actuales del cliente con su tarjeta
  * guardada en Google Wallet (si el cliente ya la guardó previamente).
@@ -369,14 +491,7 @@ export async function syncCustomerGoogleWallet(customer, settings, origin) {
         Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json'
       },
-      body: JSON.stringify({
-        accountName: objPayload.accountName,
-        loyaltyPoints: objPayload.loyaltyPoints,
-        secondaryLoyaltyPoints: objPayload.secondaryLoyaltyPoints,
-        textModulesData: objPayload.textModulesData,
-        barcode: objPayload.barcode,
-        state: 'ACTIVE'
-      }),
+      body: JSON.stringify(buildLoyaltyObjectPatchBody(objPayload)),
       signal: AbortSignal.timeout(3500)
     });
 

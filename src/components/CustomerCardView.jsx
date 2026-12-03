@@ -306,7 +306,7 @@ export default function CustomerCardView({
           <a
             href={googleWalletUrl}
             target="_blank"
-            rel="noopener noreferrer"
+            rel="noopener"
             onClick={pulseTap}
             className="w-full py-2.5 px-5 rounded-2xl bg-white hover:bg-slate-50 border border-slate-200 shadow-md flex items-center justify-center gap-3 transition-all"
           >

@@ -7,7 +7,7 @@ import store from './store.js';
 import { calculateCustomerSegment, calculateHeatmapAndPeak, SEGMENT_CONFIG } from './analytics.js';
 import {
   isGoogleWalletConfigured,
-  createGoogleWalletSaveUrl,
+  createOrUpdateGoogleWalletSaveUrl,
   syncGoogleWalletClass,
   syncCustomerGoogleWallet
 } from './googleWallet.js';
@@ -402,8 +402,14 @@ app.get('/api/customers/:codeOrId/google-wallet', async (req, res) => {
 
     const settings = await store.getBusinessSettings();
     const origin = `${req.headers['x-forwarded-proto'] || req.protocol}://${req.get('host')}`;
-    const saveUrl = createGoogleWalletSaveUrl({ customer, settings, origin });
-    res.json({ configured: true, saveUrl });
+    const result = await createOrUpdateGoogleWalletSaveUrl({ customer, settings, origin });
+    res.json({
+      configured: true,
+      saveUrl: result.saveUrl,
+      objectSynced: Boolean(result.objectSynced),
+      objectId: result.objectId,
+      ...(result.syncError ? { syncError: result.syncError } : {})
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
