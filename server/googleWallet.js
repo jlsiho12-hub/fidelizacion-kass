@@ -101,7 +101,7 @@ export function createGoogleWalletSaveUrl({ customer, settings, origin }) {
     hexBackgroundColor: settings?.card_bg_color || '#121214',
     programLogo: {
       sourceUri: {
-        uri: `${effectiveOrigin}/kass-icon-512.png`
+        uri: `${effectiveOrigin}/kass-wallet-logo-round.png`
       },
       contentDescription: {
         defaultValue: {
