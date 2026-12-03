@@ -106,10 +106,24 @@ function sanitizeHexColor(color, fallback = '#121214') {
 }
 
 function buildVisualStampBar(currentStamps, stampsTarget) {
-  const target = Math.max(1, Math.min(20, Number(stampsTarget || 10)));
+  const target = Math.max(1, Math.min(16, Number(stampsTarget || 10)));
   const filled = Math.max(0, Math.min(target, Number(currentStamps || 0)));
-  const bar = '★'.repeat(filled) + '☆'.repeat(target - filled);
-  return `${bar} (${currentStamps}/${stampsTarget} sellos)`;
+
+  if (filled >= target) {
+    return `${Array(Math.max(0, target - 1)).fill('🛍️').concat(['🏆']).join(' ')}`;
+  }
+
+  const slots = [];
+  for (let i = 0; i < target; i++) {
+    if (i < filled) {
+      slots.push('🛍️');
+    } else if (i === target - 1) {
+      slots.push('🎁');
+    } else {
+      slots.push('○');
+    }
+  }
+  return slots.join(' ');
 }
 
 export function buildLoyaltyClassPayload(issuerId, settings, origin) {
@@ -135,6 +149,49 @@ export function buildLoyaltyClassPayload(issuerId, settings, origin) {
           language: 'es',
           value: settings?.name || 'Kass moda y estilo'
         }
+      }
+    },
+    classTemplateInfo: {
+      cardTemplateOverride: {
+        cardRowTemplateInfos: [
+          {
+            twoItems: {
+              startItem: {
+                firstValue: {
+                  fields: [{ fieldPath: 'object.loyaltyPoints' }]
+                }
+              },
+              endItem: {
+                firstValue: {
+                  fields: [{ fieldPath: 'object.secondaryLoyaltyPoints' }]
+                }
+              }
+            }
+          },
+          {
+            oneItem: {
+              item: {
+                firstValue: {
+                  fields: [{ fieldPath: "object.textModulesData['stamps_progress']" }]
+                }
+              }
+            }
+          },
+          {
+            twoItems: {
+              startItem: {
+                firstValue: {
+                  fields: [{ fieldPath: "object.textModulesData['member_info']" }]
+                }
+              },
+              endItem: {
+                firstValue: {
+                  fields: [{ fieldPath: "object.textModulesData['reward_info']" }]
+                }
+              }
+            }
+          }
+        ]
       }
     }
   };
@@ -222,9 +279,14 @@ export function buildLoyaltyObjectPayload(issuerId, customer, settings, origin) 
     },
     textModulesData: [
       {
-        header: 'Progreso de tu tarjeta',
+        header: 'Tus Sellos VIP',
         body: buildVisualStampBar(currentStamps, stampsTarget),
         id: 'stamps_progress'
+      },
+      {
+        header: 'Cliente VIP',
+        body: customer.name,
+        id: 'member_info'
       },
       {
         header: 'Premio al completar',
