@@ -306,18 +306,28 @@ export async function syncGoogleWalletClass(settings, origin) {
     const classPayload = buildLoyaltyClassPayload(issuerId, settings, origin);
     const url = `https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/${encodeURIComponent(classPayload.id)}`;
 
-    let res = await fetch(url, {
-      method: 'PUT',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify(classPayload),
+    const checkRes = await fetch(url, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}` },
       signal: AbortSignal.timeout(3500)
     });
 
-    if (res.status === 404) {
-      res = await fetch('https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass', {
+    if (checkRes.ok) {
+      const { reviewStatus, ...patchBody } = classPayload;
+      const patchRes = await fetch(url, {
+        method: 'PATCH',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(patchBody),
+        signal: AbortSignal.timeout(3500)
+      });
+      return { synced: patchRes.ok, status: patchRes.status };
+    }
+
+    if (checkRes.status === 404) {
+      const createRes = await fetch('https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass', {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${token}`,
@@ -326,9 +336,10 @@ export async function syncGoogleWalletClass(settings, origin) {
         body: JSON.stringify(classPayload),
         signal: AbortSignal.timeout(3500)
       });
+      return { synced: createRes.ok, status: createRes.status };
     }
 
-    return { synced: res.ok, status: res.status };
+    return { synced: false, status: checkRes.status };
   } catch (err) {
     console.warn('syncGoogleWalletClass warning:', err.message);
     return { synced: false, reason: err.message };

@@ -207,21 +207,49 @@ export function getDatabaseHealth() {
   };
 }
 
+const ASSET_FIELDS = new Set([
+  'logo_url',
+  'banner_url',
+  'card_bg_image',
+  'sticker_image_url',
+  'admin_logo_url',
+  'wallet_hero_url'
+]);
+
 export async function getBusinessSettings() {
   const db = getDb();
-  const snap = await db.collection('business_settings').doc('main').get();
-  return normalizeSettings(snap.exists ? snap.data() : {});
+  const [snap, assetsSnap] = await Promise.all([
+    db.collection('business_settings').doc('main').get(),
+    db.collection('business_assets').get()
+  ]);
+  const base = snap.exists ? snap.data() : {};
+  const assets = {};
+  for (const doc of assetsSnap.docs) {
+    const data = doc.data();
+    if (ASSET_FIELDS.has(doc.id) && data && typeof data.value === 'string') {
+      assets[doc.id] = data.value;
+    }
+  }
+  return normalizeSettings({ ...base, ...assets });
 }
 
 export async function updateBusinessSettings(data = {}) {
   const db = getDb();
   const ref = db.collection('business_settings').doc('main');
   const patch = {};
+  const assetWrites = [];
 
   const blockedKeys = new Set(['id', 'pin', 'pin_hash', 'auth_secret']);
   for (const [k, v] of Object.entries(data)) {
     if (blockedKeys.has(k) || v === undefined) continue;
-    if (k === 'rewards_list') {
+    if (ASSET_FIELDS.has(k)) {
+      const valStr = typeof v === 'string' ? v : '';
+      // Guardar cada imagen en su propio documento en business_assets para no superar el límite de 1MB en main
+      assetWrites.push(
+        db.collection('business_assets').doc(k).set({ value: valStr, updated_at: nowSqlTimestamp() })
+      );
+      patch[k] = valStr.length <= 2048 ? valStr : '';
+    } else if (k === 'rewards_list') {
       if (Array.isArray(v)) {
         patch.rewards_list = v;
       } else if (typeof v === 'string') {
@@ -238,6 +266,9 @@ export async function updateBusinessSettings(data = {}) {
 
   if (Object.keys(patch).length > 0) {
     await ref.set(patch, { merge: true });
+  }
+  if (assetWrites.length > 0) {
+    await Promise.all(assetWrites);
   }
   return getBusinessSettings();
 }

@@ -212,20 +212,22 @@ export default function AdminDashboard({ settings, onSaveSettings, onLogout }) {
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const maxWidth = ['logo_url', 'admin_logo_url', 'sticker_image_url'].includes(field)
+      const isIconOrLogo = ['logo_url', 'admin_logo_url', 'sticker_image_url'].includes(field);
+      const maxWidth = isIconOrLogo
         ? 450
         : field === 'wallet_hero_url'
           ? 1032
-          : 900;
-      const compressed = await compressImageFile(file, maxWidth, 0.84);
+          : 850;
+      const compressed = await compressImageFile(file, maxWidth, 0.80, {
+        preferWebp: isIconOrLogo,
+        maxBytes: 180000
+      });
       setFormData(prev => ({ ...prev, [field]: compressed }));
     } catch (err) {
       console.error('Error al comprimir imagen:', err);
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setFormData(prev => ({ ...prev, [field]: reader.result }));
-      };
-      reader.readAsDataURL(file);
+      alert('No se pudo cargar esa imagen. Prueba con una foto JPG o PNG válida.');
+    } finally {
+      e.target.value = '';
     }
   };
 
@@ -579,10 +581,21 @@ export default function AdminDashboard({ settings, onSaveSettings, onLogout }) {
 
                     {/* Portada y Logo 100% editables */}
                     <div className="grid grid-cols-2 gap-3 pt-2">
-                      <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 text-center">
-                        <label className="text-xs font-bold text-slate-700 block mb-1.5">Foto de Portada</label>
+                      <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 text-center space-y-2">
+                        <div className="flex items-center justify-between">
+                          <label className="text-xs font-bold text-slate-700">Foto de Portada</label>
+                          {formData.banner_url && (
+                            <button
+                              type="button"
+                              onClick={() => setFormData(prev => ({ ...prev, banner_url: '' }))}
+                              className="text-[10px] font-bold text-rose-600 hover:underline"
+                            >
+                              Quitar
+                            </button>
+                          )}
+                        </div>
                         {formData.banner_url && (
-                          <img src={formData.banner_url} alt="Portada" className="w-full h-16 object-cover rounded-xl mb-2" />
+                          <img src={formData.banner_url} alt="Portada" className="w-full h-16 object-cover rounded-xl" />
                         )}
                         <label className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-300 hover:border-purple-600 text-slate-700 text-xs font-bold transition-colors">
                           <Upload className="w-3.5 h-3.5" />
@@ -591,10 +604,21 @@ export default function AdminDashboard({ settings, onSaveSettings, onLogout }) {
                         </label>
                       </div>
 
-                      <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 text-center">
-                        <label className="text-xs font-bold text-slate-700 block mb-1.5">Logo / Foto de Perfil</label>
+                      <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 text-center space-y-2">
+                        <div className="flex items-center justify-between">
+                          <label className="text-xs font-bold text-slate-700">Logo / Perfil</label>
+                          {formData.logo_url && (
+                            <button
+                              type="button"
+                              onClick={() => setFormData(prev => ({ ...prev, logo_url: '' }))}
+                              className="text-[10px] font-bold text-rose-600 hover:underline"
+                            >
+                              Quitar
+                            </button>
+                          )}
+                        </div>
                         {formData.logo_url && (
-                          <img src={formData.logo_url} alt="Logo" className="w-12 h-12 object-cover rounded-2xl mx-auto mb-2 border border-slate-200" />
+                          <img src={formData.logo_url} alt="Logo" className="w-12 h-12 object-cover rounded-2xl mx-auto border border-slate-200" />
                         )}
                         <label className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-300 hover:border-purple-600 text-slate-700 text-xs font-bold transition-colors">
                           <Upload className="w-3.5 h-3.5" />

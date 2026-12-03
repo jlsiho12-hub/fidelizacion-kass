@@ -300,7 +300,7 @@ export default function CustomerCardView({
         />
       </div>
 
-      {/* 4.5. BOTÓN VISUAL OFICIAL: AÑADIR A GOOGLE WALLET */}
+      {/* 4.5. BOTÓN VISUAL OFICIAL: AÑADIR A GOOGLE WALLET (con imagen y tipografía original) */}
       {googleWalletUrl && (
         <div className="px-5 mb-5 flex justify-center kass-reveal">
           <a
@@ -308,26 +308,16 @@ export default function CustomerCardView({
             target="_blank"
             rel="noopener noreferrer"
             onClick={pulseTap}
-            className="w-full py-3 px-5 rounded-full bg-[#1f1f1f] hover:bg-black border border-zinc-700 text-white shadow-lg flex items-center justify-center gap-3 transition-colors"
+            className="w-full py-2.5 px-5 rounded-2xl bg-white hover:bg-slate-50 border border-slate-200 shadow-md flex items-center justify-center gap-3 transition-all"
           >
-            {/* Logotipo oficial exacto de Google Wallet (Verde / Amarillo / Rojo / Bolsillo Azul) */}
-            <svg width="30" height="24" viewBox="0 0 28 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" className="shrink-0">
-              <defs>
-                <clipPath id="gwOfficialClip">
-                  <rect x="2" y="2" width="24" height="20" rx="4.5" />
-                </clipPath>
-              </defs>
-              <g clipPath="url(#gwOfficialClip)">
-                <rect x="2" y="2" width="24" height="10" rx="4" fill="#34A853" />
-                <rect x="2" y="5.3" width="24" height="10" rx="4" fill="#FBBC04" />
-                <rect x="2" y="8.6" width="24" height="10" rx="4" fill="#EA4335" />
-                <path d="M2 11.4 C 9.2 13.9, 17.5 17.6, 26 11.4 L 26 22 L 2 22 Z" fill="#4285F4" />
-              </g>
-            </svg>
-            <div className="text-left leading-tight">
-              <span className="block text-[10px] text-zinc-300 font-medium">Añadir a</span>
-              <span className="block text-sm font-extrabold tracking-tight text-white">Google Wallet</span>
-            </div>
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              Añadir a
+            </span>
+            <img
+              src="/google-wallet-full.png"
+              alt="Google Wallet"
+              className="h-10 w-auto object-contain"
+            />
           </a>
         </div>
       )}

@@ -118,24 +118,48 @@ export async function generateQrDataUrl(text, options = {}) {
  * Comprime y redimensiona una imagen en el navegador para evitar límites de peso
  * al guardar en Vercel/SQLite manteniendo nitidez profesional.
  */
-export function compressImageFile(file, maxWidth = 900, quality = 0.82) {
+export function compressImageFile(file, maxWidth = 900, quality = 0.80, options = {}) {
+  const { preferWebp = false, maxBytes = 180000 } = options;
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = reject;
     reader.onload = () => {
       const img = new Image();
-      img.onerror = () => resolve(reader.result);
+      img.onerror = () => reject(new Error('No se pudo procesar la imagen seleccionada.'));
       img.onload = () => {
-        const scale = img.width > maxWidth ? maxWidth / img.width : 1;
-        const width = Math.round(img.width * scale);
-        const height = Math.round(img.height * scale);
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0, width, height);
-        const outputType = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
-        const result = canvas.toDataURL(outputType, quality);
+        let curWidth = img.width > maxWidth ? maxWidth : img.width;
+        let curHeight = Math.round((img.height / img.width) * curWidth);
+        let curQuality = quality;
+        const mime = preferWebp ? 'image/webp' : 'image/jpeg';
+
+        const renderOnce = (w, h, q, type) => {
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(w));
+          canvas.height = Math.max(1, Math.round(h));
+          const ctx = canvas.getContext('2d');
+          if (type === 'image/jpeg') {
+            ctx.fillStyle = '#09090b';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+          }
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          return canvas.toDataURL(type, q);
+        };
+
+        let result = renderOnce(curWidth, curHeight, curQuality, mime);
+        // Si el navegador no soporta image/webp (fallback a data:image/png gigante), pasar a jpeg comprimido
+        if (preferWebp && !result.startsWith('data:image/webp') && result.length > maxBytes) {
+          result = renderOnce(curWidth, curHeight, curQuality, 'image/jpeg');
+        }
+
+        let attempts = 0;
+        while (result.length > maxBytes && attempts < 4) {
+          curQuality = Math.max(0.5, curQuality - 0.12);
+          curWidth = Math.round(curWidth * 0.8);
+          curHeight = Math.round((img.height / img.width) * curWidth);
+          result = renderOnce(curWidth, curHeight, curQuality, 'image/jpeg');
+          attempts++;
+        }
+
         resolve(result);
       };
       img.src = reader.result;

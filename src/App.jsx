@@ -122,7 +122,10 @@ export default function App() {
       setIsAdminAuthenticated(false);
       throw new Error('Sesión expirada. Inicia sesión nuevamente.');
     }
-    if (!res.ok) throw new Error('Error al guardar');
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => null);
+      throw new Error(errBody?.error || `Error al guardar (${res.status})`);
+    }
     const data = await res.json();
     setSettings(data);
     return data;
