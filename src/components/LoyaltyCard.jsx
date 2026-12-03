@@ -1,5 +1,9 @@
-import React from 'react';
+import React, { useRef } from 'react';
+import gsap from 'gsap';
+import { useGSAP } from '@gsap/react';
 import { Gift, Check, Star, Heart, Sparkles, ShoppingBag } from 'lucide-react';
+
+gsap.registerPlugin(useGSAP);
 
 export default function LoyaltyCard({
   settings = {},
@@ -7,9 +11,59 @@ export default function LoyaltyCard({
   previewStamps = null,
   qrUrl = ''
 }) {
+  const cardRef = useRef(null);
+  const shimmerRef = useRef(null);
   const currentStamps = previewStamps !== null
     ? previewStamps
     : (customer?.current_stamps || 0);
+
+  const { contextSafe } = useGSAP(() => {
+    if (cardRef.current) {
+      gsap.fromTo(
+        cardRef.current,
+        { opacity: 0, y: 14, scale: 0.97 },
+        { opacity: 1, y: 0, scale: 1, duration: 0.55, ease: 'power3.out' }
+      );
+    }
+
+    if (shimmerRef.current) {
+      gsap.fromTo(
+        shimmerRef.current,
+        { xPercent: -140, opacity: 0 },
+        {
+          xPercent: 220,
+          opacity: 0.55,
+          duration: 1.4,
+          ease: 'power2.inOut',
+          repeat: -1,
+          repeatDelay: 4.5
+        }
+      );
+    }
+
+    gsap.fromTo(
+      '.loyalty-stamp-earned',
+      { scale: 0.65, opacity: 0 },
+      { scale: 1, opacity: 1, duration: 0.42, stagger: 0.045, ease: 'back.out(1.8)' }
+    );
+  }, { scope: cardRef, dependencies: [currentStamps] });
+
+  const triggerCardPulse = contextSafe(() => {
+    if (cardRef.current) {
+      gsap.fromTo(
+        cardRef.current,
+        { scale: 0.985 },
+        { scale: 1, duration: 0.35, ease: 'back.out(2)' }
+      );
+    }
+    if (shimmerRef.current) {
+      gsap.fromTo(
+        shimmerRef.current,
+        { xPercent: -140, opacity: 0.7 },
+        { xPercent: 220, opacity: 0, duration: 0.95, ease: 'power2.out' }
+      );
+    }
+  });
 
   const target = settings?.stamps_target || 10;
   const isComplete = currentStamps >= target;
@@ -116,11 +170,22 @@ export default function LoyaltyCard({
 
   return (
     <div
-      className="rounded-[28px] border-2 border-[#d4af37] p-5 sm:p-6 text-white relative overflow-hidden shadow-2xl shadow-black/60 transition-all duration-300"
+      ref={cardRef}
+      onClick={triggerCardPulse}
+      className="rounded-[28px] border-2 border-[#d4af37] p-5 sm:p-6 text-white relative overflow-hidden shadow-2xl shadow-black/60 transition-all duration-300 cursor-pointer select-none"
       style={{
         background: `radial-gradient(circle at 30% 20%, rgba(212, 175, 55, 0.12), transparent 55%), linear-gradient(155deg, ${cardBgColor} 0%, #050506 100%)`
       }}
     >
+      {/* Efecto brillo metálico animado con GSAP */}
+      <div
+        ref={shimmerRef}
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-y-0 w-1/2 -skew-x-12 z-20"
+        style={{
+          background: 'linear-gradient(90deg, transparent 0%, rgba(246, 224, 149, 0.22) 50%, transparent 100%)'
+        }}
+      />
       {/* Imagen de fondo personalizada (si el dueño subió una) */}
       {settings?.card_bg_image && (
         <>
@@ -218,7 +283,12 @@ export default function LoyaltyCard({
       {/* Grid de 10 Sellos (2 filas x 5 columnas) */}
       <div className="grid grid-cols-5 gap-2.5 sm:gap-3 py-2 mb-3 relative z-10 max-w-[290px] mx-auto">
         {Array.from({ length: target }).map((_, index) => (
-          <div key={index} className="aspect-square flex items-center justify-center">
+          <div
+            key={index}
+            className={`aspect-square flex items-center justify-center ${
+              index + 1 <= currentStamps ? 'loyalty-stamp-earned' : ''
+            }`}
+          >
             {renderStamp(index)}
           </div>
         ))}

@@ -234,7 +234,8 @@ export async function initDB() {
     { name: 'facebook', type: "TEXT DEFAULT ''" },
     { name: 'tiktok', type: "TEXT DEFAULT ''" },
     { name: 'admin_title', type: "TEXT DEFAULT 'Admin V2 Pro'" },
-    { name: 'admin_logo_url', type: "TEXT DEFAULT ''" }
+    { name: 'admin_logo_url', type: "TEXT DEFAULT ''" },
+    { name: 'wallet_hero_url', type: "TEXT DEFAULT ''" }
   ];
 
   for (const col of columnsToAdd) {
@@ -360,7 +361,8 @@ export async function updateBusinessSettings(data) {
       rewards_list = COALESCE(?, rewards_list),
       terms = COALESCE(?, terms),
       admin_title = COALESCE(?, admin_title),
-      admin_logo_url = COALESCE(?, admin_logo_url)
+      admin_logo_url = COALESCE(?, admin_logo_url),
+      wallet_hero_url = COALESCE(?, wallet_hero_url)
     WHERE id = 1
   `,
     [
@@ -379,7 +381,7 @@ export async function updateBusinessSettings(data) {
       n(data.welcome_title), n(data.welcome_subtitle), n(data.welcome_btn_text),
       n(data.register_title), n(data.register_subtitle), n(data.register_btn_text),
       n(data.stamps_target), n(data.referral_bonus),
-      n(rewardsJson), n(data.terms), n(data.admin_title), n(data.admin_logo_url)
+      n(rewardsJson), n(data.terms), n(data.admin_title), n(data.admin_logo_url), n(data.wallet_hero_url)
     ]
   );
 

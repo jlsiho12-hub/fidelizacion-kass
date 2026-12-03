@@ -53,7 +53,8 @@ const buildFormDataFromSettings = (s) => ({
   register_btn_text: s?.register_btn_text || '¡Listo! Ver mi tarjeta',
   terms: s?.terms || '',
   admin_title: s?.admin_title || 'Admin V2 Pro',
-  admin_logo_url: s?.admin_logo_url || ''
+  admin_logo_url: s?.admin_logo_url || '',
+  wallet_hero_url: s?.wallet_hero_url || ''
 });
 
 export default function AdminDashboard({ settings, onSaveSettings, onLogout }) {
@@ -211,8 +212,12 @@ export default function AdminDashboard({ settings, onSaveSettings, onLogout }) {
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const maxWidth = ['logo_url', 'admin_logo_url', 'sticker_image_url'].includes(field) ? 450 : 900;
-      const compressed = await compressImageFile(file, maxWidth, 0.82);
+      const maxWidth = ['logo_url', 'admin_logo_url', 'sticker_image_url'].includes(field)
+        ? 450
+        : field === 'wallet_hero_url'
+          ? 1032
+          : 900;
+      const compressed = await compressImageFile(file, maxWidth, 0.84);
       setFormData(prev => ({ ...prev, [field]: compressed }));
     } catch (err) {
       console.error('Error al comprimir imagen:', err);
@@ -1153,6 +1158,35 @@ export default function AdminDashboard({ settings, onSaveSettings, onLogout }) {
                         </div>
                       </div>
 
+                      {/* Banner Exclusivo para Google Wallet */}
+                      <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <label className="text-xs font-bold text-slate-800 block">Banner Exclusivo Google Wallet (Opcional)</label>
+                            <span className="text-[11px] text-slate-500">Imagen horizontal recomendada (1032×336 px) para el pase nativo en Android.</span>
+                          </div>
+                          {formData.wallet_hero_url && (
+                            <button
+                              type="button"
+                              onClick={() => setFormData(prev => ({ ...prev, wallet_hero_url: '' }))}
+                              className="text-[11px] font-bold text-rose-600 hover:underline shrink-0"
+                            >
+                              Quitar banner
+                            </button>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-3">
+                          {formData.wallet_hero_url && (
+                            <img src={formData.wallet_hero_url} alt="Banner Google Wallet" className="w-28 h-10 object-cover rounded-xl border border-slate-300" />
+                          )}
+                          <label className="cursor-pointer inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white border border-slate-300 hover:border-purple-600 text-slate-700 text-xs font-bold transition-colors">
+                            <Upload className="w-3.5 h-3.5" />
+                            <span>Subir Banner Google Wallet</span>
+                            <input type="file" accept="image/*" onChange={(e) => handleFileUpload(e, 'wallet_hero_url')} className="hidden" />
+                          </label>
+                        </div>
+                      </div>
+
                       <div>
                         <label className="text-xs font-bold text-slate-700 block mb-1.5">Términos y Condiciones</label>
                         <input
@@ -2040,9 +2074,9 @@ export default function AdminDashboard({ settings, onSaveSettings, onLogout }) {
             </button>
             <div className="flex items-center gap-3">
               <img
-                src="/kass-icon-192.png?v=3"
+                src="/admin-icon-192.png?v=4"
                 alt="Kass Admin"
-                className="w-12 h-12 rounded-2xl object-cover border border-amber-400/40 shadow-lg"
+                className="w-12 h-12 rounded-2xl object-cover border border-amber-400/50 bg-white shadow-lg"
               />
               <div>
                 <h3 className="font-bold text-base leading-tight">Instalar Kass Admin</h3>

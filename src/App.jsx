@@ -41,6 +41,10 @@ export default function App() {
         document.title = 'Kass Admin PRO - Panel de Control';
         const manifestLink = document.querySelector('link[rel="manifest"]');
         if (manifestLink) manifestLink.setAttribute('href', '/admin-manifest.json');
+        const iconLink = document.querySelector('link[rel="icon"]');
+        if (iconLink) iconLink.setAttribute('href', '/admin-icon-192.png?v=4');
+        const appleIcon = document.querySelector('link[rel="apple-touch-icon"]');
+        if (appleIcon) appleIcon.setAttribute('href', '/admin-icon-512.png?v=4');
         const appleTitle = document.querySelector('meta[name="apple-mobile-web-app-title"]');
         if (appleTitle) appleTitle.setAttribute('content', 'Kass Admin');
         try {

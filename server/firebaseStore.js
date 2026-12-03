@@ -137,7 +137,8 @@ const DEFAULT_SETTINGS = {
   pin_hash: '',
   auth_secret: '',
   admin_title: 'Admin V2 Pro',
-  admin_logo_url: ''
+  admin_logo_url: '',
+  wallet_hero_url: ''
 };
 
 function normalizeSettings(raw = {}) {

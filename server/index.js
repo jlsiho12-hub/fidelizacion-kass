@@ -166,6 +166,31 @@ app.get('/api/settings', async (req, res) => {
   }
 });
 
+// 1b. Servir banner exclusivo de Google Wallet por URL HTTPS pública (decoded desde Base64 si aplica)
+app.get('/api/wallet-hero.jpg', async (req, res) => {
+  try {
+    const settings = await store.getBusinessSettings();
+    const raw = (settings?.wallet_hero_url || '').trim();
+    if (!raw) {
+      return res.status(404).end();
+    }
+    if (/^https?:\/\//i.test(raw)) {
+      return res.redirect(302, raw);
+    }
+    const match = raw.match(/^data:image\/([a-zA-Z0-9+.-]+);base64,(.+)$/);
+    if (!match) {
+      return res.status(404).end();
+    }
+    const mime = `image/${match[1]}`;
+    const buf = Buffer.from(match[2], 'base64');
+    res.setHeader('Content-Type', mime);
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.send(buf);
+  } catch (err) {
+    res.status(500).end();
+  }
+});
+
 // 2. Verificar sesión activa de administrador
 app.get('/api/admin/session', async (req, res) => {
   try {

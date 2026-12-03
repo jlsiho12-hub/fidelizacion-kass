@@ -1,13 +1,17 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import gsap from 'gsap';
+import { useGSAP } from '@gsap/react';
 import { 
   Share2, QrCode, Copy, Check, MessageCircle,
   MapPin, Phone, Users, Sparkles, Gift, ChevronDown, ChevronUp,
-  RotateCcw, History, Award, Smartphone, Star, Bell, X, LogOut, Wallet
+  RotateCcw, History, Award, Smartphone, Star, Bell, X, LogOut
 } from 'lucide-react';
 import LoyaltyCard from './LoyaltyCard';
 import WalletPassModal from './WalletPassModal';
 import SocialLinksBar from './SocialLinksBar';
 import { generateQrDataUrl } from '../utils/themeUtils';
+
+gsap.registerPlugin(useGSAP);
 
 export default function CustomerCardView({ 
   customer, 
@@ -15,9 +19,12 @@ export default function CustomerCardView({
   onRefreshCustomer,
   onSwitchCustomer 
 }) {
+  const pageRef = useRef(null);
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const [customerQrUrl, setCustomerQrUrl] = useState('');
+  const [inviteQrUrl, setInviteQrUrl] = useState('');
+  const [showInviteQrModal, setShowInviteQrModal] = useState(false);
   const [googleWalletUrl, setGoogleWalletUrl] = useState('');
   const [showHistory, setShowHistory] = useState(false);
   const [showQrModal, setShowQrModal] = useState(false);
@@ -31,6 +38,24 @@ export default function CustomerCardView({
 
   const origin = window.location.origin;
   const referralLink = `${origin}/?ref=${customer?.customer_code || ''}`;
+
+  const { contextSafe } = useGSAP(() => {
+    gsap.fromTo(
+      '.kass-reveal',
+      { y: 18, opacity: 0 },
+      { y: 0, opacity: 1, duration: 0.45, stagger: 0.06, ease: 'power3.out', clearProps: 'transform' }
+    );
+  }, { scope: pageRef });
+
+  const pulseTap = contextSafe((e) => {
+    const el = e?.currentTarget;
+    if (!el) return;
+    gsap.fromTo(
+      el,
+      { scale: 0.96 },
+      { scale: 1, duration: 0.35, ease: 'back.out(2.2)', clearProps: 'transform' }
+    );
+  });
 
   useEffect(() => {
     fetch('/api/promotions')
@@ -85,8 +110,11 @@ export default function CustomerCardView({
       generateQrDataUrl(customer.customer_code, { width: 300 }).then(url => {
         setCustomerQrUrl(url || '');
       });
+      generateQrDataUrl(`${origin}/?ref=${customer.customer_code}`, { width: 360 }).then(url => {
+        setInviteQrUrl(url || '');
+      });
     }
-  }, [customer]);
+  }, [customer, origin]);
 
   useEffect(() => {
     if (!customer?.customer_code) return;
@@ -124,7 +152,7 @@ export default function CustomerCardView({
   const defaultBanner = "https://images.unsplash.com/photo-1490481651871-ab68de25d43d?q=80&w=1000&auto=format&fit=crop";
 
   return (
-    <div className="max-w-md mx-auto min-h-screen bg-[#f8f9fa] text-slate-900 pb-20 shadow-xl overflow-hidden font-sans relative">
+    <div ref={pageRef} className="max-w-md mx-auto min-h-screen bg-[#f8f9fa] text-slate-900 pb-20 shadow-xl overflow-hidden font-sans relative">
       {/* NOTIFICACIÓN FLOTANTE DE NUEVA PROMOCIÓN */}
       {activeToastPromo && (
         <div className="fixed top-3 left-3 right-3 max-w-md mx-auto z-50 animate-in slide-in-from-top duration-300">
@@ -274,21 +302,27 @@ export default function CustomerCardView({
 
       {/* 4.5. BOTÓN VISUAL OFICIAL: AÑADIR A GOOGLE WALLET */}
       {googleWalletUrl && (
-        <div className="px-5 mb-5 flex justify-center">
+        <div className="px-5 mb-5 flex justify-center kass-reveal">
           <a
             href={googleWalletUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="w-full py-3 px-5 rounded-full bg-[#1f1f1f] hover:bg-black border border-zinc-700 text-white shadow-lg flex items-center justify-center gap-3 transition-all active:scale-95"
+            onClick={pulseTap}
+            className="w-full py-3 px-5 rounded-full bg-[#1f1f1f] hover:bg-black border border-zinc-700 text-white shadow-lg flex items-center justify-center gap-3 transition-colors"
           >
-            {/* Ícono oficial multicolor estilo Google Wallet */}
-            <svg width="26" height="22" viewBox="0 0 26 22" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" className="shrink-0">
-              <rect x="2" y="2" width="22" height="14" rx="3" fill="#4285F4" />
-              <rect x="2" y="4.5" width="22" height="12.5" rx="3" fill="#34A853" />
-              <rect x="2" y="7" width="22" height="11" rx="3" fill="#FBBC05" />
-              <path d="M2 10C2 8.89543 2.89543 8 4 8H9.5C10.3284 8 11.0522 8.54415 11.4257 9.2869C11.7977 10.0265 12.2023 10.0265 12.5743 9.2869C12.9478 8.54415 13.6716 8 14.5 8H22C23.1046 8 24 8.89543 24 10V18C24 19.6569 22.6569 21 21 21H5C3.34315 21 2 19.6569 2 18V10Z" fill="#EA4335" />
-              <path d="M2 11.5C2 10.3954 2.89543 9.5 4 9.5H8.8C9.75 9.5 10.45 10.1 10.95 10.9C11.45 11.7 12.55 11.7 13.05 10.9C13.55 10.1 14.25 9.5 15.2 9.5H22C23.1046 9.5 24 10.3954 24 11.5V18C24 19.6569 22.6569 21 21 21H5C3.34315 21 2 19.6569 2 18V11.5Z" fill="#1F1F1F" stroke="#5F6368" strokeWidth="0.7" />
-              <path d="M2 11.5C2 10.3954 2.89543 9.5 4 9.5H8.8C9.75 9.5 10.45 10.1 10.95 10.9C11.45 11.7 12.55 11.7 13.05 10.9C13.55 10.1 14.25 9.5 15.2 9.5H22C23.1046 9.5 24 10.3954 24 11.5V18C24 19.6569 22.6569 21 21 21H5C3.34315 21 2 19.6569 2 18V11.5Z" fill="#FFFFFF" fillOpacity="0.06" />
+            {/* Logotipo oficial exacto de Google Wallet (Verde / Amarillo / Rojo / Bolsillo Azul) */}
+            <svg width="30" height="24" viewBox="0 0 28 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" className="shrink-0">
+              <defs>
+                <clipPath id="gwOfficialClip">
+                  <rect x="2" y="2" width="24" height="20" rx="4.5" />
+                </clipPath>
+              </defs>
+              <g clipPath="url(#gwOfficialClip)">
+                <rect x="2" y="2" width="24" height="10" rx="4" fill="#34A853" />
+                <rect x="2" y="5.3" width="24" height="10" rx="4" fill="#FBBC04" />
+                <rect x="2" y="8.6" width="24" height="10" rx="4" fill="#EA4335" />
+                <path d="M2 11.4 C 9.2 13.9, 17.5 17.6, 26 11.4 L 26 22 L 2 22 Z" fill="#4285F4" />
+              </g>
             </svg>
             <div className="text-left leading-tight">
               <span className="block text-[10px] text-zinc-300 font-medium">Añadir a</span>
@@ -299,7 +333,7 @@ export default function CustomerCardView({
       )}
 
       {/* 5. CÓDIGO QR: "MUÉSTRALO EN CAJA" (Estilo Imagen 3) */}
-      <div className="px-5 mb-5 text-center">
+      <div className="px-5 mb-5 text-center kass-reveal">
         <div className="bg-white rounded-3xl p-5 border border-slate-200 shadow-sm inline-block w-full">
           {customerQrUrl ? (
             <img src={customerQrUrl} alt="QR Cliente" className="w-48 h-48 mx-auto" />
@@ -316,7 +350,7 @@ export default function CustomerCardView({
       </div>
 
       {/* 6. TU CÓDIGO DE INVITACIÓN (Exacto a la Imagen 5) */}
-      <div className="px-5 mb-5">
+      <div className="px-5 mb-5 kass-reveal">
         <div className="bg-[#121214] text-white rounded-2xl p-4 sm:p-5 shadow-lg border border-white/10 flex items-center justify-between gap-3">
           <div className="space-y-1 pr-2">
             <h4 className="font-bold text-sm text-white tracking-tight flex items-center gap-1.5">
@@ -325,13 +359,23 @@ export default function CustomerCardView({
             <p className="text-[11px] text-white/60 leading-tight">
               Tu amigo lo dice al pagar su primera compra. Ganas 2 sellos (máx. 5 al mes).
             </p>
-            <button
-              onClick={shareViaWhatsApp}
-              className="inline-flex items-center gap-1 text-[11px] font-bold text-pink-400 hover:text-pink-300 pt-1"
-            >
-              <Share2 className="w-3 h-3" />
-              <span>Compartir en WhatsApp</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2 pt-1.5">
+              <button
+                onClick={shareViaWhatsApp}
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-pink-400 hover:text-pink-300"
+              >
+                <Share2 className="w-3 h-3" />
+                <span>Compartir en WhatsApp</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowInviteQrModal(true)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-400/15 hover:bg-amber-400/25 border border-amber-300/35 text-[11px] font-bold text-amber-300 transition-colors"
+              >
+                <QrCode className="w-3 h-3" />
+                <span>Invitar por QR</span>
+              </button>
+            </div>
           </div>
 
           {/* Los 4 dígitos dorados grandes (Imagen 5) */}
@@ -412,6 +456,55 @@ export default function CustomerCardView({
           settings={settings}
           onClose={() => setShowWalletModal(false)}
         />
+      )}
+
+      {/* MODAL: QR EXCLUSIVO DE INVITACIÓN / REFERIDOS */}
+      {showInviteQrModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
+          <div className="bg-[#121214] border border-amber-400/40 rounded-3xl p-6 max-w-xs w-full text-center text-white space-y-4 relative shadow-2xl">
+            <button
+              type="button"
+              onClick={() => setShowInviteQrModal(false)}
+              className="absolute top-3.5 right-3.5 w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white/70 flex items-center justify-center"
+            >
+              <X className="w-4 h-4" />
+            </button>
+            <div className="space-y-1">
+              <span className="text-[10px] font-extrabold uppercase tracking-widest text-amber-300 block">
+                Invita y Gana {settings?.referral_bonus || 2} Sellos
+              </span>
+              <h3 className="font-bold text-base text-white">QR de Invitación</h3>
+              <p className="text-[11px] text-white/65 leading-snug">
+                Que tu amiga escanee este QR con su cámara para registrarse con tu código <strong className="text-amber-300">{customer?.customer_code}</strong>.
+              </p>
+            </div>
+            <div className="bg-white p-3.5 rounded-2xl inline-block shadow-lg">
+              {inviteQrUrl ? (
+                <img src={inviteQrUrl} alt="QR Invitación" className="w-52 h-52 mx-auto" />
+              ) : (
+                <div className="w-52 h-52 flex items-center justify-center text-slate-400 text-xs">Generando QR...</div>
+              )}
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => copyToClipboard(referralLink, 'link')}
+                className="py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold flex items-center justify-center gap-1.5"
+              >
+                {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedLink ? 'Copiado' : 'Copiar link'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={shareViaWhatsApp}
+                className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-1.5"
+              >
+                <Share2 className="w-3.5 h-3.5" />
+                <span>WhatsApp</span>
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

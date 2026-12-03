@@ -51,9 +51,9 @@ export default function AdminLoginGate({ settings, onLoginSuccess }) {
 
         <div className="text-center space-y-2 relative z-10">
           <img
-            src={settings?.admin_logo_url || settings?.logo_url || '/kass-icon-192.png?v=3'}
-            alt={settings?.name || 'Kass Moda'}
-            className="w-16 h-16 rounded-2xl object-cover mx-auto shadow-lg border border-amber-400/35 bg-black"
+            src={settings?.admin_logo_url || '/admin-icon-192.png?v=4'}
+            alt={settings?.name || 'Kass Admin'}
+            className="w-16 h-16 rounded-2xl object-cover mx-auto shadow-lg border border-amber-400/50 bg-white"
           />
           <span className="text-[10px] font-extrabold uppercase tracking-widest text-amber-300 inline-flex items-center gap-1">
             <Sparkles className="w-3 h-3" />

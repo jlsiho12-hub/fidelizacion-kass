@@ -42,9 +42,8 @@
 ### Paso A — Preparar el código e identidad visual
 1. Clonar/copiar este repositorio para el nuevo negocio.
 2. Reemplazar los iconos de marca en `public/`:
-   - `public/kass-app-icon.jpg` (1024×1024)
-   - `public/kass-icon-192.png` (192×192)
-   - `public/kass-icon-512.png` (512×512)
+   - `public/kass-app-icon.jpg` (1024×1024) y PNGs `192×192` / `512×512` (oscuros/principales para **Clientes**)
+   - `public/admin-icon-192.png` y `public/admin-icon-512.png` (blancos o de otro color para distinguir la app **Admin PRO**)
    - `public/kass-wallet-logo-round.png` (800×800 circular con borde limpio para Google Wallet)
 3. Actualizar nombre corto, título y versión `?v=` en:
    - `public/manifest.json` (`short_name`, `name`, `icons`)

@@ -139,7 +139,22 @@ export function buildLoyaltyClassPayload(issuerId, settings, origin) {
     }
   };
 
-  if (
+  const customHero = (settings?.wallet_hero_url || '').trim();
+  if (customHero) {
+    const heroHash = crypto.createHash('md5').update(customHero).digest('hex').slice(0, 8);
+    const heroUri = /^https:\/\//i.test(customHero)
+      ? customHero
+      : `${effectiveOrigin}/api/wallet-hero.jpg?v=${heroHash}`;
+    payload.heroImage = {
+      sourceUri: { uri: heroUri },
+      contentDescription: {
+        defaultValue: {
+          language: 'es',
+          value: `Tarjeta ${settings?.name || 'Kass moda y estilo'}`
+        }
+      }
+    };
+  } else if (
     settings?.banner_url &&
     /^https:\/\//i.test(settings.banner_url.trim()) &&
     settings.banner_url.trim().length <= 1024
