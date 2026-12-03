@@ -313,14 +313,15 @@ export async function syncGoogleWalletClass(settings, origin) {
     });
 
     if (checkRes.ok) {
-      const { reviewStatus, ...patchBody } = classPayload;
+      // Google Wallet API exige reviewStatus: 'UNDER_REVIEW' en PATCH incluso si la clase ya está 'approved';
+      // de lo contrario devuelve HTTP 400 "Invalid review status APPROVED". Mantenerlo preserva el estado 'approved'.
       const patchRes = await fetch(url, {
         method: 'PATCH',
         headers: {
           Authorization: `Bearer ${token}`,
           'Content-Type': 'application/json'
         },
-        body: JSON.stringify(patchBody),
+        body: JSON.stringify(classPayload),
         signal: AbortSignal.timeout(3500)
       });
       return { synced: patchRes.ok, status: patchRes.status };
