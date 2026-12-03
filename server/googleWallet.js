@@ -110,17 +110,17 @@ function buildVisualStampBar(currentStamps, stampsTarget) {
   const filled = Math.max(0, Math.min(target, Number(currentStamps || 0)));
 
   if (filled >= target) {
-    return `${Array(Math.max(0, target - 1)).fill('🛍️').concat(['🏆']).join(' ')}`;
+    return Array(Math.max(0, target - 1)).fill('⭐').concat(['🏆']).join(' ');
   }
 
   const slots = [];
   for (let i = 0; i < target; i++) {
     if (i < filled) {
-      slots.push('🛍️');
+      slots.push('⭐');
     } else if (i === target - 1) {
       slots.push('🎁');
     } else {
-      slots.push('○');
+      slots.push('☆');
     }
   }
   return slots.join(' ');
