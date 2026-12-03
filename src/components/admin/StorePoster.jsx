@@ -1,11 +1,18 @@
 import React, { useState, useEffect } from 'react';
-import { Printer, Sparkles, Gift, QrCode, Share2, Download } from 'lucide-react';
+import { Printer, Sparkles, Gift, QrCode, Share2, Download, Copy, Check } from 'lucide-react';
 import { generateQrDataUrl } from '../../utils/themeUtils';
 
 export default function StorePoster({ settings }) {
   const [storeQrUrl, setStoreQrUrl] = useState('');
+  const [copiedUrl, setCopiedUrl] = useState(false);
   const origin = window.location.origin;
   const storeRegisterUrl = `${origin}/`;
+
+  const handleCopyLink = () => {
+    navigator.clipboard.writeText(storeRegisterUrl);
+    setCopiedUrl(true);
+    setTimeout(() => setCopiedUrl(false), 2500);
+  };
 
   useEffect(() => {
     generateQrDataUrl(storeRegisterUrl, { 
@@ -34,13 +41,23 @@ export default function StorePoster({ settings }) {
             Imprime este cartel y colócalo en el mostrador de <strong>{settings?.name || 'Kass moda y estilo'}</strong> para que los clientes escaneen y se registren.
           </p>
         </div>
-        <button
-          onClick={handlePrint}
-          className="px-5 py-3 rounded-2xl bg-pink-600 hover:bg-pink-500 text-white font-bold text-sm shadow-lg shadow-pink-900/40 flex items-center gap-2 transition-all active:scale-95"
-        >
-          <Printer className="w-4 h-4" />
-          <span>Imprimir Cartel</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleCopyLink}
+            className="px-4 py-3 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/15 text-white font-bold text-xs flex items-center gap-2 transition-all active:scale-95"
+          >
+            {copiedUrl ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4 text-cyan-300" />}
+            <span>{copiedUrl ? '¡Link Copiado!' : 'Copiar Link de Clientes'}</span>
+          </button>
+          <button
+            onClick={handlePrint}
+            className="px-5 py-3 rounded-2xl bg-pink-600 hover:bg-pink-500 text-white font-bold text-sm shadow-lg shadow-pink-900/40 flex items-center gap-2 transition-all active:scale-95"
+          >
+            <Printer className="w-4 h-4" />
+            <span>Imprimir Cartel</span>
+          </button>
+        </div>
       </div>
 
       {/* The Printable Poster Container */}

@@ -5,7 +5,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import store from './store.js';
 import { calculateCustomerSegment, calculateHeatmapAndPeak, SEGMENT_CONFIG } from './analytics.js';
-import { isGoogleWalletConfigured, createGoogleWalletSaveUrl } from './googleWallet.js';
+import {
+  isGoogleWalletConfigured,
+  createGoogleWalletSaveUrl,
+  syncGoogleWalletClass,
+  syncCustomerGoogleWallet
+} from './googleWallet.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -281,6 +286,8 @@ app.post('/api/admin/restore', requireAdminAuth, async (req, res) => {
 app.put('/api/settings', requireAdminAuth, async (req, res) => {
   try {
     const updated = await store.updateBusinessSettings(req.body);
+    const origin = `${req.headers['x-forwarded-proto'] || req.protocol}://${req.get('host')}`;
+    await syncGoogleWalletClass(updated, origin);
     const { pin, pin_hash, auth_secret, ...publicSettings } = updated;
     res.json(publicSettings);
   } catch (err) {
@@ -533,6 +540,15 @@ app.post('/api/customers/:id/stamp', requireAdminAuth, async (req, res) => {
       purchase_amount: Number(purchase_amount) || 0
     });
 
+    const origin = `${req.headers['x-forwarded-proto'] || req.protocol}://${req.get('host')}`;
+    await syncCustomerGoogleWallet(updatedCustomer, settings, origin);
+    if (appliedReferralBonus && referrerCustomer) {
+      const freshReferrer = await store.findCustomerById(referrerCustomer.id);
+      if (freshReferrer) {
+        await syncCustomerGoogleWallet(freshReferrer, settings, origin);
+      }
+    }
+
     res.json({
       success: true,
       customer: updatedCustomer,
@@ -600,6 +616,9 @@ app.post('/api/customers/:id/redeem', requireAdminAuth, async (req, res) => {
       purchase_amount: 0
     });
 
+    const origin = `${req.headers['x-forwarded-proto'] || req.protocol}://${req.get('host')}`;
+    await syncCustomerGoogleWallet(updated, settings, origin);
+
     res.json({
       success: true,
       message: '¡Premio canjeado con éxito!',
@@ -644,6 +663,8 @@ app.put('/api/customers/:id', requireAdminAuth, async (req, res) => {
       phone: nextPhone,
       current_stamps: nextStamps
     });
+    const origin = `${req.headers['x-forwarded-proto'] || req.protocol}://${req.get('host')}`;
+    await syncCustomerGoogleWallet(updated, settings, origin);
     res.json({ success: true, customer: updated });
   } catch (err) {
     res.status(500).json({ error: err.message });

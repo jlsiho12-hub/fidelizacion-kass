@@ -1,28 +1,15 @@
 import React, { useState, useEffect } from 'react';
-import { Smartphone, Download, Check, Share, MoreVertical, PlusSquare, Wallet } from 'lucide-react';
+import { Smartphone, Download, Check, Share, MoreVertical, PlusSquare } from 'lucide-react';
 import { generateQrDataUrl } from '../utils/themeUtils';
 
 export default function WalletPassModal({ customer, settings, onClose }) {
   const [downloading, setDownloading] = useState(false);
   const [downloadSuccess, setDownloadSuccess] = useState(false);
   const [installPromptEvent, setInstallPromptEvent] = useState(null);
-  const [googleWalletUrl, setGoogleWalletUrl] = useState('');
   const [installTab, setInstallTab] = useState(() => {
     const ua = navigator.userAgent || '';
     return /iPhone|iPad|iPod/i.test(ua) ? 'ios' : 'android';
   });
-
-  useEffect(() => {
-    if (!customer?.customer_code) return;
-    fetch(`/api/customers/${encodeURIComponent(customer.customer_code)}/google-wallet`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data?.configured && data?.saveUrl) {
-          setGoogleWalletUrl(data.saveUrl);
-        }
-      })
-      .catch(() => {});
-  }, [customer?.customer_code]);
 
   useEffect(() => {
     const handler = (e) => {
@@ -240,29 +227,6 @@ export default function WalletPassModal({ customer, settings, onClose }) {
             Guarda <strong>{settings?.name || 'Kass moda y estilo'}</strong> en la pantalla de inicio de tu celular para entrar en 1 toque.
           </p>
         </div>
-
-        {/* Botón oficial Google Wallet (visible automáticamente cuando está configurado) */}
-        {googleWalletUrl && (
-          <a
-            href={googleWalletUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="w-full py-3.5 px-4 rounded-2xl bg-[#1f1f1f] hover:bg-[#2a2a2d] border border-white/20 text-white font-bold text-xs shadow-lg flex items-center justify-between gap-3 transition-all active:scale-95"
-          >
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-blue-500 via-emerald-400 to-amber-400 flex items-center justify-center text-slate-950 shrink-0">
-                <Wallet className="w-4 h-4" />
-              </div>
-              <div className="text-left">
-                <span className="block text-xs font-extrabold text-white">Guardar en Google Wallet</span>
-                <span className="block text-[10px] text-white/60">Tu tarjeta VIP siempre a la mano en tu teléfono</span>
-              </div>
-            </div>
-            <span className="px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-[10px] font-extrabold shrink-0">
-              Oficial Android
-            </span>
-          </a>
-        )}
 
         {/* Opción 1: Instructivo interactivo iOS & Android */}
         <div className="p-4 rounded-2xl bg-black/50 border border-white/10 space-y-3">

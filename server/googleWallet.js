@@ -2,14 +2,18 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 
 /**
- * Genera el enlace oficial "Save to Google Wallet" firmado con RS256
- * usando las credenciales de Google Wallet API (Loyalty Pass).
+ * Genera y sincroniza tarjetas oficiales de Google Wallet (Loyalty Pass)
+ * firmadas con RS256 usando las credenciales de servicio.
  *
  * Variables de entorno en Vercel / servidor:
  * - GOOGLE_WALLET_ISSUER_ID (obligatorio)
  * - Reutiliza automáticamente FIREBASE_SERVICE_ACCOUNT_JSON o GOOGLE_APPLICATION_CREDENTIALS,
  *   o usa GOOGLE_WALLET_CLIENT_EMAIL + GOOGLE_WALLET_PRIVATE_KEY si se especifican.
  */
+
+let cachedOAuthToken = '';
+let cachedOAuthExp = 0;
+
 function parseServiceAccountCredentials() {
   const raw = (process.env.FIREBASE_SERVICE_ACCOUNT_JSON || '').trim();
   if (raw) {
@@ -80,25 +84,48 @@ function base64url(input) {
     .replace(/\//g, '_');
 }
 
-export function createGoogleWalletSaveUrl({ customer, settings, origin }) {
-  const { issuerId, clientEmail, privateKey } = getWalletCredentials();
+function signJwtRs256(header, claims, privateKey) {
+  const encodedHeader = base64url(JSON.stringify(header));
+  const encodedClaims = base64url(JSON.stringify(claims));
+  const unsignedToken = `${encodedHeader}.${encodedClaims}`;
+  const signer = crypto.createSign('RSA-SHA256');
+  signer.update(unsignedToken);
+  signer.end();
+  const signature = signer
+    .sign(privateKey, 'base64')
+    .replace(/=/g, '')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_');
+  return `${unsignedToken}.${signature}`;
+}
 
-  if (!issuerId || !clientEmail || !privateKey) {
-    return null;
-  }
+function sanitizeHexColor(color) {
+  return typeof color === 'string' && /^#[0-9a-fA-F]{6}$/.test(color.trim())
+    ? color.trim()
+    : '#121214';
+}
 
+function buildVisualStampBar(currentStamps, stampsTarget) {
+  const target = Math.max(1, Math.min(20, Number(stampsTarget || 10)));
+  const filled = Math.max(0, Math.min(target, Number(currentStamps || 0)));
+  const bar = '★'.repeat(filled) + '☆'.repeat(target - filled);
+  return `${bar} (${currentStamps}/${stampsTarget} sellos)`;
+}
+
+export function buildLoyaltyClassPayload(issuerId, settings, origin) {
   const effectiveOrigin = (origin || 'https://fidelizacion-kass.vercel.app').replace(/\/$/, '');
   const classId = `${issuerId}.kass_moda_loyalty_v1`;
-  const objectId = `${issuerId}.customer_${customer.customer_code}_${customer.id}`;
-  const stampsTarget = settings?.stamps_target || 10;
-  const currentStamps = customer?.current_stamps || 0;
-
-  const loyaltyClass = {
+  const payload = {
     id: classId,
     issuerName: settings?.name || 'Kass moda y estilo',
     programName: settings?.program_name || 'Club Kass Moda',
     reviewStatus: 'UNDER_REVIEW',
-    hexBackgroundColor: settings?.card_bg_color || '#121214',
+    hexBackgroundColor: sanitizeHexColor(settings?.card_bg_color),
+    countryCode: 'CO',
+    homepageUri: {
+      uri: effectiveOrigin,
+      description: settings?.name || 'Kass moda y estilo'
+    },
     programLogo: {
       sourceUri: {
         uri: `${effectiveOrigin}/kass-wallet-logo-round.png`
@@ -112,7 +139,34 @@ export function createGoogleWalletSaveUrl({ customer, settings, origin }) {
     }
   };
 
-  const loyaltyObject = {
+  if (
+    settings?.banner_url &&
+    /^https:\/\//i.test(settings.banner_url.trim()) &&
+    settings.banner_url.trim().length <= 1024
+  ) {
+    payload.heroImage = {
+      sourceUri: {
+        uri: settings.banner_url.trim()
+      },
+      contentDescription: {
+        defaultValue: {
+          language: 'es',
+          value: `Portada ${settings?.name || 'Kass moda y estilo'}`
+        }
+      }
+    };
+  }
+
+  return payload;
+}
+
+export function buildLoyaltyObjectPayload(issuerId, customer, settings) {
+  const classId = `${issuerId}.kass_moda_loyalty_v1`;
+  const objectId = `${issuerId}.customer_${customer.customer_code}_${customer.id}`;
+  const stampsTarget = Number(settings?.stamps_target || 10);
+  const currentStamps = Number(customer?.current_stamps || 0);
+
+  return {
     id: objectId,
     classId,
     state: 'ACTIVE',
@@ -137,6 +191,11 @@ export function createGoogleWalletSaveUrl({ customer, settings, origin }) {
     },
     textModulesData: [
       {
+        header: 'Progreso de tu tarjeta',
+        body: buildVisualStampBar(currentStamps, stampsTarget),
+        id: 'stamps_progress'
+      },
+      {
         header: 'Premio al completar',
         body: settings?.reward_description || '20% de Descuento o Regalo Especial',
         id: 'reward_info'
@@ -148,6 +207,17 @@ export function createGoogleWalletSaveUrl({ customer, settings, origin }) {
       }
     ]
   };
+}
+
+export function createGoogleWalletSaveUrl({ customer, settings, origin }) {
+  const { issuerId, clientEmail, privateKey } = getWalletCredentials();
+  if (!issuerId || !clientEmail || !privateKey) {
+    return null;
+  }
+
+  const effectiveOrigin = (origin || 'https://fidelizacion-kass.vercel.app').replace(/\/$/, '');
+  const loyaltyClass = buildLoyaltyClassPayload(issuerId, settings, effectiveOrigin);
+  const loyaltyObject = buildLoyaltyObjectPayload(issuerId, customer, settings);
 
   const claims = {
     iss: clientEmail,
@@ -161,20 +231,134 @@ export function createGoogleWalletSaveUrl({ customer, settings, origin }) {
     }
   };
 
-  const header = { alg: 'RS256', typ: 'JWT' };
-  const encodedHeader = base64url(JSON.stringify(header));
-  const encodedClaims = base64url(JSON.stringify(claims));
-  const unsignedToken = `${encodedHeader}.${encodedClaims}`;
-
-  const signer = crypto.createSign('RSA-SHA256');
-  signer.update(unsignedToken);
-  signer.end();
-  const signature = signer
-    .sign(privateKey, 'base64')
-    .replace(/=/g, '')
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_');
-
-  const jwt = `${unsignedToken}.${signature}`;
+  const jwt = signJwtRs256({ alg: 'RS256', typ: 'JWT' }, claims, privateKey);
   return `https://pay.google.com/gp/v/save/${jwt}`;
+}
+
+async function getGoogleWalletAccessToken() {
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (cachedOAuthToken && nowSec < cachedOAuthExp - 60) {
+    return cachedOAuthToken;
+  }
+
+  const { clientEmail, privateKey } = getWalletCredentials();
+  if (!clientEmail || !privateKey) return null;
+
+  const assertion = signJwtRs256(
+    { alg: 'RS256', typ: 'JWT' },
+    {
+      iss: clientEmail,
+      scope: 'https://www.googleapis.com/auth/wallet_object.issuer',
+      aud: 'https://oauth2.googleapis.com/token',
+      iat: nowSec,
+      exp: nowSec + 3600
+    },
+    privateKey
+  );
+
+  const res = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+      assertion
+    }),
+    signal: AbortSignal.timeout(4000)
+  });
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(`OAuth Google Wallet (${res.status}): ${errText.slice(0, 180)}`);
+  }
+
+  const data = await res.json();
+  cachedOAuthToken = data.access_token || '';
+  cachedOAuthExp = nowSec + Number(data.expires_in || 3500);
+  return cachedOAuthToken;
+}
+
+/**
+ * Actualiza el diseño global (loyaltyClass) en los servidores de Google Wallet
+ * cuando cambias colores, nombre o recompensa en /admin.
+ */
+export async function syncGoogleWalletClass(settings, origin) {
+  if (!isGoogleWalletConfigured()) return { synced: false, reason: 'not_configured' };
+  try {
+    const { issuerId } = getWalletCredentials();
+    const token = await getGoogleWalletAccessToken();
+    if (!token) return { synced: false, reason: 'no_token' };
+
+    const classPayload = buildLoyaltyClassPayload(issuerId, settings, origin);
+    const url = `https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/${encodeURIComponent(classPayload.id)}`;
+
+    let res = await fetch(url, {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(classPayload),
+      signal: AbortSignal.timeout(3500)
+    });
+
+    if (res.status === 404) {
+      res = await fetch('https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(classPayload),
+        signal: AbortSignal.timeout(3500)
+      });
+    }
+
+    return { synced: res.ok, status: res.status };
+  } catch (err) {
+    console.warn('syncGoogleWalletClass warning:', err.message);
+    return { synced: false, reason: err.message };
+  }
+}
+
+/**
+ * Sincroniza en tiempo real los sellos actuales del cliente con su tarjeta
+ * guardada en Google Wallet (si el cliente ya la guardó previamente).
+ */
+export async function syncCustomerGoogleWallet(customer, settings, origin) {
+  if (!isGoogleWalletConfigured() || !customer?.customer_code) {
+    return { synced: false, reason: 'not_configured' };
+  }
+  try {
+    const { issuerId } = getWalletCredentials();
+    const token = await getGoogleWalletAccessToken();
+    if (!token) return { synced: false, reason: 'no_token' };
+
+    const objPayload = buildLoyaltyObjectPayload(issuerId, customer, settings);
+    const url = `https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/${encodeURIComponent(objPayload.id)}`;
+
+    const res = await fetch(url, {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        accountName: objPayload.accountName,
+        loyaltyPoints: objPayload.loyaltyPoints,
+        secondaryLoyaltyPoints: objPayload.secondaryLoyaltyPoints,
+        textModulesData: objPayload.textModulesData,
+        barcode: objPayload.barcode,
+        state: 'ACTIVE'
+      }),
+      signal: AbortSignal.timeout(3500)
+    });
+
+    if (res.status === 404) {
+      return { synced: false, status: 404, reason: 'not_saved_in_wallet_yet' };
+    }
+    return { synced: res.ok, status: res.status };
+  } catch (err) {
+    console.warn('syncCustomerGoogleWallet warning:', err.message);
+    return { synced: false, reason: err.message };
+  }
 }

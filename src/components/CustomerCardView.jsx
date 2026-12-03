@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { 
   Share2, QrCode, Copy, Check, MessageCircle,
   MapPin, Phone, Users, Sparkles, Gift, ChevronDown, ChevronUp,
-  RotateCcw, History, Award, Smartphone, Star, Bell, X
+  RotateCcw, History, Award, Smartphone, Star, Bell, X, LogOut, Wallet
 } from 'lucide-react';
 import LoyaltyCard from './LoyaltyCard';
 import WalletPassModal from './WalletPassModal';
@@ -18,6 +18,7 @@ export default function CustomerCardView({
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const [customerQrUrl, setCustomerQrUrl] = useState('');
+  const [googleWalletUrl, setGoogleWalletUrl] = useState('');
   const [showHistory, setShowHistory] = useState(false);
   const [showQrModal, setShowQrModal] = useState(false);
   const [showWalletModal, setShowWalletModal] = useState(false);
@@ -87,6 +88,18 @@ export default function CustomerCardView({
     }
   }, [customer]);
 
+  useEffect(() => {
+    if (!customer?.customer_code) return;
+    fetch(`/api/customers/${encodeURIComponent(customer.customer_code)}/google-wallet`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.configured && data?.saveUrl) {
+          setGoogleWalletUrl(data.saveUrl);
+        }
+      })
+      .catch(() => {});
+  }, [customer?.customer_code]);
+
   const copyToClipboard = (text, type) => {
     navigator.clipboard.writeText(text);
     if (type === 'link') {
@@ -154,12 +167,13 @@ export default function CustomerCardView({
         />
         <div className="absolute inset-0 bg-gradient-to-b from-black/20 via-transparent to-black/60" />
 
-        {/* Switch customer discrete button */}
+        {/* Botón discreto para cerrar sesión del cliente */}
         <button
           onClick={onSwitchCustomer}
-          className="absolute top-3 right-3 text-[11px] font-semibold bg-black/50 hover:bg-black/70 text-white/90 backdrop-blur-md px-3 py-1 rounded-full transition-all"
+          className="absolute top-3 right-3 text-[11px] font-semibold bg-black/55 hover:bg-black/75 text-white/95 backdrop-blur-md px-3 py-1 rounded-full transition-all flex items-center gap-1.5"
         >
-          Cambiar cliente
+          <LogOut className="w-3 h-3" />
+          <span>Cerrar sesión</span>
         </button>
       </div>
 
@@ -257,6 +271,32 @@ export default function CustomerCardView({
           qrUrl={customerQrUrl}
         />
       </div>
+
+      {/* 4.5. BOTÓN VISUAL OFICIAL: AÑADIR A GOOGLE WALLET */}
+      {googleWalletUrl && (
+        <div className="px-5 mb-5 flex justify-center">
+          <a
+            href={googleWalletUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-full py-3 px-5 rounded-full bg-[#1f1f1f] hover:bg-black border border-zinc-700 text-white shadow-lg flex items-center justify-center gap-3 transition-all active:scale-95"
+          >
+            {/* Ícono oficial multicolor estilo Google Wallet */}
+            <svg width="26" height="22" viewBox="0 0 26 22" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" className="shrink-0">
+              <rect x="2" y="2" width="22" height="14" rx="3" fill="#4285F4" />
+              <rect x="2" y="4.5" width="22" height="12.5" rx="3" fill="#34A853" />
+              <rect x="2" y="7" width="22" height="11" rx="3" fill="#FBBC05" />
+              <path d="M2 10C2 8.89543 2.89543 8 4 8H9.5C10.3284 8 11.0522 8.54415 11.4257 9.2869C11.7977 10.0265 12.2023 10.0265 12.5743 9.2869C12.9478 8.54415 13.6716 8 14.5 8H22C23.1046 8 24 8.89543 24 10V18C24 19.6569 22.6569 21 21 21H5C3.34315 21 2 19.6569 2 18V10Z" fill="#EA4335" />
+              <path d="M2 11.5C2 10.3954 2.89543 9.5 4 9.5H8.8C9.75 9.5 10.45 10.1 10.95 10.9C11.45 11.7 12.55 11.7 13.05 10.9C13.55 10.1 14.25 9.5 15.2 9.5H22C23.1046 9.5 24 10.3954 24 11.5V18C24 19.6569 22.6569 21 21 21H5C3.34315 21 2 19.6569 2 18V11.5Z" fill="#1F1F1F" stroke="#5F6368" strokeWidth="0.7" />
+              <path d="M2 11.5C2 10.3954 2.89543 9.5 4 9.5H8.8C9.75 9.5 10.45 10.1 10.95 10.9C11.45 11.7 12.55 11.7 13.05 10.9C13.55 10.1 14.25 9.5 15.2 9.5H22C23.1046 9.5 24 10.3954 24 11.5V18C24 19.6569 22.6569 21 21 21H5C3.34315 21 2 19.6569 2 18V11.5Z" fill="#FFFFFF" fillOpacity="0.06" />
+            </svg>
+            <div className="text-left leading-tight">
+              <span className="block text-[10px] text-zinc-300 font-medium">Añadir a</span>
+              <span className="block text-sm font-extrabold tracking-tight text-white">Google Wallet</span>
+            </div>
+          </a>
+        </div>
+      )}
 
       {/* 5. CÓDIGO QR: "MUÉSTRALO EN CAJA" (Estilo Imagen 3) */}
       <div className="px-5 mb-5 text-center">
